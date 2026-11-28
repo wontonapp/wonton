@@ -39,7 +39,7 @@ enum ProblemPreview {
     }
 
     private static func problem(_ failure: ChatFailure, _ detail: String, id: String) -> some View {
-        ProblemView(problem: failure.problem(detail: detail), retry: {})
+        ProblemView(problem: failure.problem(detail: detail), detailIdentifier: "\(id)-details", retry: {})
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(id)
     }

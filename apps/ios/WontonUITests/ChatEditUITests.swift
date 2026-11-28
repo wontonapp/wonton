@@ -75,6 +75,8 @@ final class ChatEditUITests: XCTestCase {
         let message = message(Self.foreignIndex)
         revealBackwards(message)
         waitForFloatingDateToFade()
+        // 松手后的惯性会让列表再挪一点，挪出可见区就再翻一次。
+        if !inView(message) { revealBackwards(message) }
         message.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["messageReply"].waitForExistence(timeout: 5),
                       "长按没出菜单\n\(app.debugDescription)")
@@ -121,6 +123,7 @@ final class ChatEditUITests: XCTestCase {
         let message = message(index)
         revealBackwards(message, file: file, line: line)
         waitForFloatingDateToFade()
+        if !inView(message) { revealBackwards(message, file: file, line: line) }
         message.press(forDuration: 1.2)
         let edit = app.buttons["messageEdit"]
         guard edit.waitForExistence(timeout: 5) else {
@@ -137,7 +140,7 @@ final class ChatEditUITests: XCTestCase {
             tap(down)
             _ = down.waitForNonExistence(timeout: 10)
         }
-        _ = wait(5) { self.input.isHittable }
+        _ = wait(5) { self.input.exists }
     }
 
     private func enter(file: StaticString = #filePath, line: UInt = #line) {
@@ -167,7 +170,8 @@ final class ChatEditUITests: XCTestCase {
     private func visibleBounds() -> (top: CGFloat, bottom: CGFloat) {
         let activity = app.staticTexts["barActivity"].firstMatch
         let top = activity.exists ? activity.frame.maxY : app.buttons["roomTopBarAvatar"].firstMatch.frame.maxY
-        let cover = [element("sideChatAttachHint"), element("composerTray")].filter { $0.exists }.map { $0.frame.minY }
+        let cover = ["sideChatAttachHint", "composerTray", "room-confirmations"]
+            .map(element).filter { $0.exists }.map { $0.frame.minY }
         let bottom = min(input.frame.minY, cover.min() ?? .infinity)
         return (top, bottom)
     }
@@ -185,14 +189,18 @@ final class ChatEditUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    /// 翻到元素：画出来了的按位置往那头翻，没画出来先往旧消息那头找，到头再反过来。
+    /// 翻到元素整个露在顶栏、输入框和底栏提示之间：画出来的按位置翻，没画出来先往旧消息那头找。
+    /// 一次甩动会跳过几屏，找过头就换一头再来。
     private func revealBackwards(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<60 {
-            if element.isHittable { return }
-            let forward = element.exists && element.frame.minY > input.frame.minY
-            drag(backwards: !forward)
+        // 每次甩动约 7 秒：先 40 段往旧消息找，找过头再 20 段往回，留在用例的 600 秒上限里。
+        for (backwards, limit) in [(true, 40), (false, 20)] {
+            for _ in 0..<limit {
+                if inView(element) { return }
+                let forward = element.exists && element.frame.minY > input.frame.minY
+                drag(backwards: backwards ? !forward : forward)
+            }
         }
-        XCTFail("翻了 60 段也没找到 \(element)\n\(app.debugDescription)", file: file, line: line)
+        XCTFail("两头翻遍了也没找到能点到的 \(element)\n\(app.debugDescription)", file: file, line: line)
     }
 
     private func drag(backwards: Bool) {

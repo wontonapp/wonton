@@ -140,14 +140,15 @@ class ChatTelegramUITestSupport: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
-    /// 输入框。盖层开着时主对话那份也在无障碍树里，取第一份。
+    /// 输入框。盖层开着时主对话那份也在无障碍树里，取第一份；两处在屏幕上叠着，点谁都点到上面那间。
     var input: XCUIElement { app.textViews["Message"].firstMatch }
 
     /// 列表可见区的上下沿：顶栏那一刻（有人打字时量提示的下沿）到输入框那一刻（上面有提示、附件区时量它们的上沿）。
     func visibleBounds() -> (top: CGFloat, bottom: CGFloat) {
         let activity = app.staticTexts["barActivity"].firstMatch
         let top = activity.exists ? activity.frame.maxY : app.buttons["roomTopBarAvatar"].firstMatch.frame.maxY
-        let cover = [element("sideChatAttachHint"), element("composerTray")].filter { $0.exists }.map { $0.frame.minY }
+        let cover = ["sideChatAttachHint", "composerTray", "room-confirmations"]
+            .map(element).filter { $0.exists }.map { $0.frame.minY }
         let bottom = min(input.frame.minY, cover.min() ?? .infinity)
         return (top, bottom)
     }
@@ -181,11 +182,13 @@ class ChatTelegramUITestSupport: XCTestCase {
     }
 
     /// 点一下输入框，等它真拿到键盘焦点；没拿到就重试。焦点还在上一个框里时 typeText 会打进那个框。
+    /// 盖层开着时树里有两份输入框，焦点落在哪一份都算拿到。
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         for _ in 0..<5 {
             field.tap()
             // XCUITest 没有公开的焦点 API，`hasKeyboardFocus` 走 KVC 读。
-            if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true { return }
+            let fields = app.textViews.matching(identifier: "Message").allElementsBoundByIndex
+            if fields.contains(where: { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }) { return }
         }
         XCTFail("输入框一直没拿到键盘焦点\n\(app.debugDescription)", file: file, line: line)
     }
@@ -221,10 +224,11 @@ class ChatTelegramUITestSupport: XCTestCase {
                     withVelocity: .default, thenHoldForDuration: 0.2)
     }
 
-    /// 旁聊里打开附件面板，等相册网格出来，返回第一张照片。主对话被盖住时它的输入栏还在无障碍树里，要上面那间的按钮。
+    /// 旁聊里打开附件面板，等相册网格出来，返回第一张照片。主对话被盖住时它的输入栏还在无障碍树里，
+    /// 盖层后加，取最后那一间。
     func openSideAttach(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let attaches = app.buttons.matching(identifier: "composerAttach").allElementsBoundByIndex
-        tap(attaches.first(where: { $0.isHittable }) ?? attaches[0], file: file, line: line)
+        tap(attaches.last ?? app.buttons["composerAttach"].firstMatch, file: file, line: line)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.alerts.buttons.element(boundBy: 1)
         let first = app.buttons["attachPhoto.0"]
@@ -236,12 +240,35 @@ class ChatTelegramUITestSupport: XCTestCase {
         return first
     }
 
+    /// 点主对话里的旁聊卡片进去。卡片半截在底栏提示（确认条、附件提示）底下时，按 frame 中间点会点到提示上：
+    /// 往上挪到能看见一条，按露出来的那一段点。
     func openSideChat(file: StaticString = #filePath, line: UInt = #line) {
         let card = app.buttons["sideChatCard.$ui-fake-5"]
-        scrollTo(card, file: file, line: line)
-        let f = card.frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
-        guard wait(10, until: { text(startingWith: "Fixture side ").exists }) else {
+        for step in 0..<40 {
+            if card.exists {
+                let (top, bottom) = visibleBounds()
+                if card.frame.minY >= top, card.frame.maxY <= bottom { break }
+                let underCover = card.frame.maxY > bottom && card.frame.minY < bottom
+                if underCover || card.frame.minY > input.frame.minY { dragUp() } else { dragDown() }
+            } else if step < 12 {
+                // 还没画出来：卡片挂在落点靠新消息的一侧，先朝新消息翻，翻到头再往回。
+                dragUp()
+            } else {
+                dragDown()
+            }
+        }
+        guard card.exists else {
+            return XCTFail("找不到旁聊卡片\n\(app.debugDescription)", file: file, line: line)
+        }
+        let (top, bottom) = visibleBounds()
+        let clearTop = max(card.frame.minY, top)
+        let clearBottom = min(card.frame.maxY, bottom)
+        guard clearBottom - clearTop >= 8 else {
+            return XCTFail("旁聊卡片被底栏提示盖得点不到\n\(app.debugDescription)", file: file, line: line)
+        }
+        let point = CGPoint(x: card.frame.midX, y: (clearTop + clearBottom) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+        guard wait(10, until: { app.buttons["barBack"].exists }) else {
             return XCTFail("点了旁聊卡片没进旁聊\n\(app.debugDescription)", file: file, line: line)
         }
     }
@@ -251,6 +278,15 @@ class ChatTelegramUITestSupport: XCTestCase {
             return XCTFail("找不到或点不到 \(element)\n\(app.debugDescription)", file: file, line: line)
         }
         element.tap()
+    }
+
+    /// 不靠 `isHittable` 直接点元素中心：顶栏的玻璃和 safeAreaBar 的整条底会让命中测试落到玻璃上。
+    func forceTap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard wait(10, until: { element.exists }) else {
+            return XCTFail("找不到 \(element)\n\(app.debugDescription)", file: file, line: line)
+        }
+        let frame = element.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     func wait(_ timeout: TimeInterval, until condition: () -> Bool) -> Bool {

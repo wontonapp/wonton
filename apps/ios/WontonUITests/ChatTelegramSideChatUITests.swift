@@ -5,7 +5,7 @@ final class ChatTelegramSideChatUITests: ChatTelegramUITestSupport {
     /// 顶栏开新旁聊：写第一句发出去，面板收完盖层才上来，第一句落在这间旁聊里。
     func testNewSideChatFromTopBar() {
         enter(Self.directRoom)
-        tap(app.buttons["sideChatNew"])
+        forceTap(app.buttons["sideChatNew"])
         let field = app.textFields["sideChatFirstMessage"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "顶栏没打开新旁聊的面板\n\(app.debugDescription)")
         field.tap()

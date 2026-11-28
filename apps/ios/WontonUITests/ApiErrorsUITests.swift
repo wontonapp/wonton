@@ -25,17 +25,21 @@ final class ApiErrorsUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts[text].exists, "核心原文还在正文里：\(text)")
         }
 
-        // 一张“详情”给一个类别，点开才露出原文。
+        // 夹具里四张出错页各有一份默认收起的详情；按标识点，不按第几个（中间还夹着另外两个类别）。
         let toggles = app.buttons.matching(NSPredicate(format: "label == 'Details'"))
-        XCTAssertEqual(toggles.count, 2, "每张出错页都该有一个默认收起的详情\n\(app.debugDescription)")
-        try tapVisible(toggles.element(boundBy: 0), in: app)
+        XCTAssertEqual(toggles.count, 4, "每张出错页都该有一个默认收起的详情\n\(app.debugDescription)")
+        let notReadyToggle = app.buttons["problemFixture-notReady-details"]
+        let invalidInputToggle = app.buttons["problemFixture-invalidInput-details"]
+        XCTAssertTrue(notReadyToggle.exists, "notReady 的详情开关没有自己的标识")
+        XCTAssertTrue(invalidInputToggle.exists, "invalidInput 的详情开关没有自己的标识")
+        try tapVisible(notReadyToggle, in: app)
         XCTAssertTrue(
             app.staticTexts[details["problemFixture-notReady"]!].waitForExistence(timeout: 5),
             "点开详情没有露出核心原文"
         )
         // 另一张不受影响，仍是收起的。
         XCTAssertFalse(app.staticTexts[details["problemFixture-invalidInput"]!].exists, "两张详情连到了一起")
-        try tapVisible(toggles.element(boundBy: 1), in: app)
+        try tapVisible(invalidInputToggle, in: app)
         XCTAssertTrue(
             app.staticTexts[details["problemFixture-invalidInput"]!].waitForExistence(timeout: 5),
             "第二张详情点不开"

@@ -165,11 +165,11 @@ private extension ChatRoomView {
             close: threadRoot == nil ? nil : { model.closeSideChat(in: roomId, why: "bar") }
         ) {
             // 房间里装着的 widget（通话）：点了全屏打开，关掉回到这里（ADR-0096）。旁聊页没有。
+            // 玻璃压在按钮的内容里（见 RoomCallEntry）：顶栏是 safeAreaBar 的整条玻璃带，压在外面时命中测试会落到带子上。
             if threadRoot == nil, !timeline.widgets.isEmpty {
                 RoomCallEntry(widgets: timeline.widgets, active: timeline.callActive) { pages.open($0.tab) }
                     .frame(minWidth: WontonTheme.size.chatControl)
                     .frame(height: WontonTheme.size.chatControl)
-                    .chatGlass(in: Capsule(), interactive: true)
             }
             // 和 Bot 的私聊：点顶栏的头像进它的资料页（ADR-0044、ADR-0109 第 9 节），不另放按钮。
             if supportsSideChats {

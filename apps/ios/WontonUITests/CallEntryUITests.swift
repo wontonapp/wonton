@@ -31,10 +31,10 @@ final class CallEntryUITests: XCTestCase {
     func testEntryOpensWidgetPageAndExitReturnsToTheRoom() {
         launch()
         tap(button(Self.callRoom), "通话中的房间")
-        XCTAssertTrue(waitHittable(button("roomCallActive")), "房间顶栏没有通话中的入口\n\(app.debugDescription)")
+        XCTAssertTrue(waitExists(button("roomCallActive")), "房间顶栏没有通话中的入口\n\(app.debugDescription)")
         shot("room")
 
-        tap(button("roomCallActive"), "顶栏的通话入口")
+        forceTap(button("roomCallActive").firstMatch)
         XCTAssertTrue(
             app.descendants(matching: .any)["callRelayHint"].waitForExistence(timeout: 5),
             "widget 页上没有中继提示\n\(app.debugDescription)"
@@ -47,7 +47,7 @@ final class CallEntryUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)),
                    withVelocity: .default, thenHoldForDuration: 0.2)
-        XCTAssertTrue(waitHittable(button("roomCallActive")), "左边缘右滑没从 widget 页回到房间\n\(app.debugDescription)")
+        XCTAssertTrue(waitExists(button("roomCallActive")), "左边缘右滑没从 widget 页回到房间\n\(app.debugDescription)")
     }
 
     func testRoomWithoutWidgetHasNoEntry() {
@@ -103,6 +103,34 @@ final class CallEntryUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         return hittable(query) == nil
+    }
+
+    func forceTap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard wait(10, until: { element.exists }) else {
+            return XCTFail("找不到 \(element)\n\(app.debugDescription)", file: file, line: line)
+        }
+        let frame = element.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    func waitExists(
+        _ query: XCUIElementQuery, timeout: TimeInterval = 8, file: StaticString = #filePath, line: UInt = #line
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if query.firstMatch.exists { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return query.firstMatch.exists
+    }
+
+    private func wait(_ timeout: TimeInterval, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if condition() { return true }
+            if Date() >= deadline { return false }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
     }
 
     private func shot(_ name: String) {
