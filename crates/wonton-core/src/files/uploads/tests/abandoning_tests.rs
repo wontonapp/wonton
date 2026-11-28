@@ -1,5 +1,6 @@
 //! 作废的上传：三种作废方式都不留公开文件，主人接手过的文件留着。
 
+use super::super::super::share_fs::Snapshot;
 use super::*;
 
 const ABANDON: [&str; 3] = ["取消", "tusd 没有它了", "过期"];

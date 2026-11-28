@@ -1,9 +1,12 @@
+use super::super::record::Accessor;
 use super::super::share_fs::UPLOAD_TEMP_PREFIX;
+use super::super::share_fs::{Names, ShareRef};
 
 use super::*;
 use crate::files::new_upload_id as new_id;
 use crate::files::test_support::Fixture;
 use crate::files::test_support::any_langs;
+use wonton_protocol::FileSource;
 
 mod abandoning_tests;
 mod cleanup_tests;

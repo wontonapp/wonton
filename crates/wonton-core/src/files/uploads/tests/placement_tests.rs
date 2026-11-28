@@ -1,5 +1,7 @@
 //! 放文件：名字和样子先落盘再链接；跨卷复制失败要忘掉临时文件的 inode。
 
+use super::super::super::share_fs::Names;
+use super::super::room::out_of_inodes;
 use super::*;
 
 /// 名字和样子要在链接之前记下：链接之后崩溃，记录里已经有了。重名时记的是真正要放的那个名字。
