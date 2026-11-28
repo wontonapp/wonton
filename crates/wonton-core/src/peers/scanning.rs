@@ -15,9 +15,6 @@ use super::{PeerRecord, Peers, Phase};
 /// 太早的话核心刚启动、配对的协议还没挂上。
 const OUTCOME_FIRST: Duration = Duration::from_secs(5);
 
-/// 后台轮询的间隔（ADR-0050：扫码后先问一次，之后每 10 分钟一次；没问到时更快重问，见 `spawn_poll`）。
-pub(crate) const OUTCOME_POLL: Duration = Duration::from_secs(600);
-
 impl Peers {
     /// 主人的设备扫来一个码：连出码方，记成“等对方同意”，然后自己问结果。
     pub async fn scan(self: &Arc<Self>, code_text: &str) -> Result<(), PeerError> {
@@ -347,3 +344,6 @@ impl Peers {
         self.check_outcome(server_name).await;
     }
 }
+
+/// 后台轮询的间隔（ADR-0050：扫码后先问一次，之后每 10 分钟一次；没问到时更快重问，见 `spawn_poll`）。
+pub(crate) const OUTCOME_POLL: Duration = Duration::from_secs(600);

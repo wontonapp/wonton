@@ -1,31 +1,16 @@
-//! 主人看到的服务器列表、请求和拒绝过的行，每行的状态和“详情”，以及按服务器名的查找。
+//! 主人看到的列表：服务器行、请求、拒绝过的请求，以及新请求的私聊提醒。
 
-use iroh::{EndpointAddr, EndpointId};
+use std::sync::Arc;
+
+use iroh::EndpointId;
 use wonton_protocol::{PeerRequestRow, PeerRow, PeerStatus, PeersView, RejectedPeerRow};
 use wonton_tunnel::federation::PeerStatus as FederationStatus;
 
-use super::{Inner, PeerRecord, PeerRequest, Peers, Phase};
+use super::record::{PeerRecord, PeerRequest, Phase};
+use super::{Inner, Peers};
 use crate::plugin::languages::Languages;
 
 impl Peers {
-    /// 一台服务器在联系人看来的样子（ADR-0050）：已配对时是转发组件给的状态，没配对或配对已经移除时为空。
-    pub fn contact_reach(&self, server_name: &str) -> Option<PeerStatus> {
-        let paired = self
-            .lock()
-            .peers
-            .get(server_name)
-            .is_some_and(|record| record.phase == Phase::Paired);
-        paired.then(|| self.forwarded_status(server_name))
-    }
-
-    /// 联邦出站的查找函数：Matrix 服务器名 → 配对时记下的对方 endpoint ID 和地址。只认已配对的记录；
-    /// 一个服务器名只会转发到配对时绑定的 endpoint ID（ADR-0050 的“代价与风险”）。
-    pub fn lookup(&self, server_name: &str) -> Option<(EndpointId, EndpointAddr)> {
-        let peers = self.lock();
-        let record = peers.peers.get(server_name)?;
-        (record.phase == Phase::Paired).then(|| (record.endpoint_id, record.endpoint_addr()))
-    }
-
     /// 主人看到的服务器列表、发来的请求和拒绝过的那几条。
     pub fn view(&self, langs: &Languages) -> PeersView {
         let inner = self.lock();
@@ -91,7 +76,7 @@ impl Peers {
     /// 已配对的服务器按转发组件的状态给 [`PeerStatus`]（ADR-0050 的“状态”）。转发组件还没有这台的结果
     /// （刚配对、第一次探活还没出结果）时不报离线，给 `Checking`（壳显示“正在确认”）。
     ///
-    fn forwarded_status(&self, server_name: &str) -> PeerStatus {
+    pub(super) fn forwarded_status(&self, server_name: &str) -> PeerStatus {
         let guard = self.forwarder.lock().expect("转发器状态锁中毒");
         let Some(states) = guard.as_ref() else {
             return PeerStatus::Checking;
@@ -134,13 +119,45 @@ impl Peers {
         }
     }
 
-    fn last_error(&self, server_name: &str) -> Option<String> {
+    pub(super) fn last_error(&self, server_name: &str) -> Option<String> {
         let guard = self.forwarder.lock().expect("转发器状态锁中毒");
         let states = guard.as_ref()?;
         match states.borrow().get(server_name)? {
             FederationStatus::Offline { last_error, .. } => Some(last_error.to_string()),
             _ => None,
         }
+    }
+
+    /// 在“Wonton”私聊里提醒主人有一条新请求，带跳到“其他服务器”的链接。
+    pub(super) fn notify(self: &Arc<Self>, request: &PeerRequest) {
+        let Some(notices) = self.notices.clone() else {
+            return;
+        };
+        let langs = (self.languages)();
+        let who = if request.owner_display_name.trim().is_empty() {
+            request.server_name.clone()
+        } else {
+            request.owner_display_name.clone()
+        };
+        let text = format!(
+            "{}\n{}",
+            crate::l10n::text(
+                &langs,
+                "peers-new-request",
+                &[
+                    ("owner", who.into()),
+                    ("server", request.server_name.as_str().into()),
+                ],
+            ),
+            wonton_protocol::AppLink::Peers.to_url()
+        );
+        let server_name = request.server_name.clone();
+        tokio::spawn(async move {
+            let content = serde_json::json!({"msgtype": "m.text", "body": text});
+            if let Err(e) = notices.send(content).await {
+                tracing::info!(server = %server_name, error = %e, "配对提醒没有发进私聊");
+            }
+        });
     }
 }
 

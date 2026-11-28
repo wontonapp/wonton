@@ -19,95 +19,22 @@
 //! 核心层的“一个服务器名只会转发到配对时绑定的 endpoint ID”）、[`Peers::paired_names`]（已配对的服务器名，
 //! 给 Tuwunel 配置的订阅）。
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use tokio::sync::watch;
-use wonton_tunnel::Allowlist;
-use wonton_tunnel::federation::PeerStates;
-
-use crate::plugin::languages::Languages;
-use crate::tunnel::Tunnel;
-
 mod code;
-mod forwarder;
-mod identity;
-pub use identity::OwnIdentity;
-mod notices;
-pub use notices::OwnerNotices;
+mod federation;
 pub mod pairing;
+mod pin;
+mod record;
+pub use pin::{OwnCertificate, PeerPin, PinState, load_own_certificate, window_expired};
 #[cfg(test)]
 mod peers_tests;
-mod pin;
-use pin::prune_expired_pins;
-pub use pin::{OwnCertificate, PeerPin, PinState, load_own_certificate, window_expired};
-mod records;
-pub(in crate::peers) use records::endpoint_addr;
-pub use records::{PeerRecord, PeerRequest, Phase, RejectedRequest};
 mod scanning;
 mod store;
-pub use store::{PeerStoreError, Stored};
 mod view;
 
-/// 一小时的毫秒数。
-const HOUR_MS: u64 = 60 * 60 * 1000;
+pub(crate) use record::{HOUR_MS, endpoint_addr, now_ms};
+pub use record::{
+    OwnIdentity, OwnerNotices, PeerRecord, PeerRequest, PeerStoreError, Phase, RejectedRequest,
+};
 
-/// 服务器配对：记录、出码、扫码、请求、删配对，以及联邦名单。
-pub struct Peers {
-    path: PathBuf,
-    own: OwnIdentity,
-    tunnel: Tunnel,
-    /// 出码方的联邦入站名单：已配对的 endpoint ID。
-    server_allowlist: Allowlist,
-    /// 已配对的服务器名，配对和删除时即时更新。给 Tuwunel 配置（名单和 /etc/hosts）订阅。
-    names: watch::Sender<BTreeSet<String>>,
-    /// 联邦转发组件的状态。还没接转发组件时，已配对的行按“正在确认”处理。
-    forwarder: Mutex<Option<watch::Receiver<PeerStates>>>,
-    /// 公网访问总开关（ADR-0090）：关着时已配对的行报“公网访问已关闭”。
-    public_access: Mutex<Option<Arc<crate::entry_access::EntryAccess>>>,
-    /// 主人在“Wonton”私聊里的提醒。
-    notices: Option<Arc<dyn OwnerNotices>>,
-    /// 主人的显示名，每次握手现取：主人改了资料，下次配对用的就是新名字。
-    owner_display_name: Arc<dyn Fn() -> String + Send + Sync>,
-    /// 主人的语言，说明和提醒按它写（ADR-0043）。
-    languages: Arc<dyn Fn() -> Languages + Send + Sync>,
-    /// 本机证书的来源（ADR-0112）：配对成立后发给对方。
-    own_certificate: Mutex<Option<OwnCertificate>>,
-    /// 测试用：每写一次盘推进一版，等状态变化用。
-    #[cfg(test)]
-    changes: watch::Sender<u64>,
-    inner: Mutex<Inner>,
-}
-
-#[derive(Debug, Default)]
-struct Inner {
-    /// 服务器名 → 记录。
-    peers: BTreeMap<String, PeerRecord>,
-    /// 别的服务器发来的请求，一台服务器最多一条。
-    requests: Vec<PeerRequest>,
-    /// 主人拒绝过的请求。
-    rejected: Vec<RejectedRequest>,
-    /// 本机的请求令牌。和记录一起写盘，权限相同。
-    token: Option<code::PeerPairToken>,
-    /// 收下新请求的时刻，算这一小时的条数。
-    received: Vec<u64>,
-}
-
-impl fmt::Debug for Peers {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Peers")
-            .field("own", &self.own)
-            .field("path", &self.path)
-            .finish_non_exhaustive()
-    }
-}
-
-pub(crate) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-        .unwrap_or_default()
-}
+pub(crate) use store::Inner;
+pub use store::{Peers, Stored};

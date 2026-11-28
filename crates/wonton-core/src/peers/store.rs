@@ -1,60 +1,71 @@
-//! 配对记录的读写：内存里的表和 `core/peers.json` 的形状、落盘。
+//! 配对表本身：内存里的记录、落盘，以及接上隧道的入口。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use wonton_tunnel::Allowlist;
+use wonton_tunnel::federation::PeerStates;
 
-use super::{
-    HOUR_MS, Inner, OwnIdentity, OwnerNotices, PeerRecord, PeerRequest, Peers, Phase, PinState,
-    RejectedRequest, code, now_ms, prune_expired_pins, window_expired,
+use super::code;
+use super::pin::{OwnCertificate, PinState, prune_expired_pins, window_expired};
+use super::record::{
+    HOUR_MS, OwnIdentity, OwnerNotices, PeerRecord, PeerRequest, PeerStoreError, Phase,
+    RejectedRequest, now_ms,
 };
 use crate::plugin::languages::Languages;
 use crate::tunnel::Tunnel;
 
-/// 记录写入失败。
-#[derive(Debug, thiserror::Error)]
-pub enum PeerStoreError {
-    #[error("读写配对记录 {path} 失败：{source}")]
-    Io {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("配对记录 {path} 已损坏：{message}")]
-    Corrupt { path: PathBuf, message: String },
+/// 服务器配对：记录、出码、扫码、请求、删配对，以及联邦名单。
+pub struct Peers {
+    path: PathBuf,
+    pub(super) own: OwnIdentity,
+    pub(super) tunnel: Tunnel,
+    /// 出码方的联邦入站名单：已配对的 endpoint ID。
+    pub(super) server_allowlist: Allowlist,
+    /// 已配对的服务器名，配对和删除时即时更新。给 Tuwunel 配置（名单和 /etc/hosts）订阅。
+    pub(super) names: watch::Sender<BTreeSet<String>>,
+    /// 联邦转发组件的状态。还没接转发组件时，已配对的行按“正在确认”处理。
+    pub(super) forwarder: Mutex<Option<watch::Receiver<PeerStates>>>,
+    /// 公网访问总开关（ADR-0090）：关着时已配对的行报“公网访问已关闭”。
+    pub(super) public_access: Mutex<Option<Arc<crate::entry_access::EntryAccess>>>,
+    /// 主人在“Wonton”私聊里的提醒。
+    pub(super) notices: Option<Arc<dyn OwnerNotices>>,
+    /// 主人的显示名，每次握手现取：主人改了资料，下次配对用的就是新名字。
+    pub(super) owner_display_name: Arc<dyn Fn() -> String + Send + Sync>,
+    /// 主人的语言，说明和提醒按它写（ADR-0043）。
+    pub(super) languages: Arc<dyn Fn() -> Languages + Send + Sync>,
+    /// 本机证书的来源（ADR-0112）：配对成立后发给对方。
+    pub(super) own_certificate: Mutex<Option<OwnCertificate>>,
+    /// 测试用：每写一次盘推进一版，等状态变化用。
+    #[cfg(test)]
+    changes: watch::Sender<u64>,
+    inner: Mutex<Inner>,
 }
 
-/// `core/peers.json` 的形状。
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub struct Stored {
-    #[serde(default)]
-    pub peers: BTreeMap<String, PeerRecord>,
-    #[serde(default)]
-    pub requests: Vec<PeerRequest>,
-    #[serde(default)]
-    pub rejected: Vec<RejectedRequest>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub token: Option<code::PeerPairToken>,
-    /// 收下新请求的时刻，重启后照样算这一小时的条数。
-    #[serde(default)]
-    pub received: Vec<u64>,
+#[derive(Debug, Default)]
+pub(crate) struct Inner {
+    /// 服务器名 → 记录。
+    pub(super) peers: BTreeMap<String, PeerRecord>,
+    /// 别的服务器发来的请求，一台服务器最多一条。
+    pub(super) requests: Vec<PeerRequest>,
+    /// 主人拒绝过的请求。
+    pub(super) rejected: Vec<RejectedRequest>,
+    /// 本机的请求令牌。和记录一起写盘，权限相同。
+    pub(super) token: Option<code::PeerPairToken>,
+    /// 收下新请求的时刻，算这一小时的条数。
+    pub(super) received: Vec<u64>,
 }
 
-fn read_store(path: &Path) -> Result<Stored, PeerStoreError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str::<Stored>(&text).map_err(|e| PeerStoreError::Corrupt {
-            path: path.to_owned(),
-            message: e.to_string(),
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Stored::default()),
-        Err(source) => Err(PeerStoreError::Io {
-            path: path.to_owned(),
-            source,
-        }),
+impl fmt::Debug for Peers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Peers")
+            .field("own", &self.own)
+            .field("path", &self.path)
+            .finish_non_exhaustive()
     }
 }
 
@@ -157,13 +168,13 @@ impl Peers {
         Ok(peers)
     }
 
-    pub(in crate::peers) fn lock(&self) -> MutexGuard<'_, Inner> {
+    pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().expect("配对表锁中毒")
     }
 
     /// 整份重写记录：先写临时文件再改名，避免写到一半断电留下损坏的记录（照 `devices.json` 的做法）。
     /// 调用方持着 `self.lock()`，这把锁同时串行化写盘。
-    pub(in crate::peers) fn save(&self, inner: &Inner) -> Result<(), PeerStoreError> {
+    pub(super) fn save(&self, inner: &Inner) -> Result<(), PeerStoreError> {
         let io = |source| PeerStoreError::Io {
             path: self.path.clone(),
             source,
@@ -211,15 +222,34 @@ impl Peers {
     pub(crate) fn tunnel(&self) -> &Tunnel {
         &self.tunnel
     }
+}
 
-    /// 出码方的联邦入站名单，挂在联邦协议上：名单里的 endpoint ID 才能进联邦。
-    pub fn server_allowlist(&self) -> &Allowlist {
-        &self.server_allowlist
-    }
+/// `core/peers.json` 的形状。
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Stored {
+    #[serde(default)]
+    pub peers: BTreeMap<String, PeerRecord>,
+    #[serde(default)]
+    pub requests: Vec<PeerRequest>,
+    #[serde(default)]
+    pub rejected: Vec<RejectedRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<code::PeerPairToken>,
+    /// 收下新请求的时刻，重启后照样算这一小时的条数。
+    #[serde(default)]
+    pub received: Vec<u64>,
+}
 
-    /// 已配对的服务器名，配对和删除时即时更新。给 Tuwunel 的配置（联邦名单和 `/etc/hosts`）订阅；
-    /// 名单变化后由订阅方改 Tuwunel 的配置并让它重读（管理房间命令，fed-tuwunel-config 的任务）。
-    pub fn paired_names(&self) -> watch::Receiver<BTreeSet<String>> {
-        self.names.subscribe()
+fn read_store(path: &Path) -> Result<Stored, PeerStoreError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<Stored>(&text).map_err(|e| PeerStoreError::Corrupt {
+            path: path.to_owned(),
+            message: e.to_string(),
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Stored::default()),
+        Err(source) => Err(PeerStoreError::Io {
+            path: path.to_owned(),
+            source,
+        }),
     }
 }

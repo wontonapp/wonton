@@ -1,12 +1,20 @@
-//! 配对记录和请求：落盘的形状，以及回连地址的换算。
+//! 配对记录的形状：状态、记录、请求和拒绝，以及握手时发给对方的身份。
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use futures_util::future::BoxFuture;
 use iroh::{EndpointAddr, EndpointId, RelayUrl};
 use serde::{Deserialize, Serialize};
+use wonton_tunnel::peer_pair::PeerIdentity;
 use wonton_tunnel::relays::canonical_url;
 
 use super::pin::{PeerPin, PinState};
+use crate::tunnel::Tunnel;
+
+/// 一小时的毫秒数。
+pub(crate) const HOUR_MS: u64 = 60 * 60 * 1000;
 
 /// 配对的进展。等对方同意和对方拒绝的行由 [`Phase::AwaitingPeer`] / [`Phase::Declined`] 表示。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +82,7 @@ pub struct PeerRequest {
 }
 
 impl PeerRequest {
-    pub(in crate::peers) fn endpoint_addr(&self) -> EndpointAddr {
+    pub(super) fn endpoint_addr(&self) -> EndpointAddr {
         endpoint_addr(self.endpoint_id, &self.relays, &self.addrs)
     }
 }
@@ -91,7 +99,7 @@ pub struct RejectedRequest {
     pub rejected_at_ms: u64,
 }
 
-pub(in crate::peers) fn endpoint_addr(
+pub(crate) fn endpoint_addr(
     id: EndpointId,
     relays: &[String],
     addrs: &[SocketAddr],
@@ -106,4 +114,64 @@ pub(in crate::peers) fn endpoint_addr(
         addr = addr.with_ip_addr(*ip);
     }
     addr
+}
+
+/// 自己这边的身份，配对时发给对方。主人的显示名不在这里：它在每次握手时现取（主人会改资料）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnIdentity {
+    pub server_name: String,
+    pub owner_user_id: String,
+}
+
+impl OwnIdentity {
+    pub(crate) fn to_wire(&self, tunnel: &Tunnel, owner_display_name: String) -> PeerIdentity {
+        PeerIdentity {
+            server_name: self.server_name.clone(),
+            owner_user_id: self.owner_user_id.clone(),
+            owner_display_name,
+            relays: tunnel
+                .relays()
+                .iter()
+                .map(|relay| wonton_tunnel::relays::relay_url_text(&relay.url))
+                .collect(),
+            addrs: tunnel.direct_addrs(),
+        }
+    }
+}
+
+/// 在“Wonton”私聊里提醒主人（生产里是 `matrix::NoticeRoom`）。发不出去只记日志，不影响配对。
+pub trait OwnerNotices: Send + Sync + 'static {
+    /// 发一条消息，内容是 Matrix 的消息体（`m.text`）。
+    fn send(&self, content: serde_json::Value) -> BoxFuture<'_, Result<(), String>>;
+}
+
+impl OwnerNotices for crate::matrix::NoticeRoom {
+    fn send(&self, content: serde_json::Value) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            self.send(&content)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+    }
+}
+
+/// 记录写入失败。
+#[derive(Debug, thiserror::Error)]
+pub enum PeerStoreError {
+    #[error("读写配对记录 {path} 失败：{source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("配对记录 {path} 已损坏：{message}")]
+    Corrupt { path: PathBuf, message: String },
+}
+
+pub(crate) fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or_default()
 }

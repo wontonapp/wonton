@@ -3,11 +3,9 @@
 pub(crate) use wonton_tunnel::peer_pair::PeerPairToken;
 
 use wonton_protocol::{PeerCode, SecretString};
-use wonton_tunnel::peer_pair::PeerPairingCode;
-use wonton_tunnel::peer_pair::{PeerRejectReason, TOKEN_LEN};
+use wonton_tunnel::peer_pair::{PeerPairingCode, PeerRejectReason, TOKEN_LEN};
 
 use super::Peers;
-use crate::peers::code;
 
 /// 发一个新令牌。
 pub(crate) fn issue() -> PeerPairToken {
@@ -45,7 +43,7 @@ impl Peers {
         let token = match inner.token.clone() {
             Some(token) => token,
             None => {
-                let token = code::issue();
+                let token = issue();
                 let mut inner = inner;
                 inner.token = Some(token.clone());
                 if let Err(e) = self.save(&inner) {
@@ -59,7 +57,7 @@ impl Peers {
 
     /// 重置码：换一个新令牌，旧码作废，用旧码发来的待处理请求一并清掉。
     pub fn reset_code(&self) -> PeerCode {
-        let token = code::issue();
+        let token = issue();
         {
             let mut inner = self.lock();
             inner.token = Some(token.clone());
@@ -72,7 +70,7 @@ impl Peers {
         self.code_uri(&token)
     }
 
-    fn code_uri(&self, token: &code::PeerPairToken) -> PeerCode {
+    fn code_uri(&self, token: &PeerPairToken) -> PeerCode {
         PeerCode {
             code: SecretString::new(
                 PeerPairingCode {
