@@ -16,7 +16,8 @@ impl Confirmations {
     }
 
     /// 还在等主人的确认被新提交取代（ADR-0033 的暂存）：卡片改成“已被新版本取代”，
-    /// 等待的那次工具调用拿到 [`Refusal::Superseded`]。已经不在等（回答了或在执行）时不动，返回假。
+    /// 等待的那次工具调用拿到 [`Refusal::Superseded`](super::types::Refusal::Superseded)。
+    /// 已经不在等（回答了或在执行）时不动，返回假。
     pub(in crate::mcp) async fn supersede(&self, id: &str, langs: &Languages) -> bool {
         let superseded = l10n::text(langs, "chat-superseded", &[]);
         let chosen = self.lock().slots.get_mut(id).and_then(|slot| {
