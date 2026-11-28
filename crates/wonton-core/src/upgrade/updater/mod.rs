@@ -13,6 +13,9 @@ use wonton_protocol::{
     CoreUpgradeFailure as Failure, CoreUpgradePhase as Phase, CoreUpgradeProblem,
 };
 
+mod fail;
+
+use self::fail::{Halt, halt};
 use super::backup::{compose_volume, volume_mount};
 use super::envfile::EnvFile;
 use super::host::{Host, Mount, OneShot, ServiceContainer};
@@ -23,37 +26,13 @@ use crate::l10n;
 use crate::plugin::languages::Languages;
 
 /// 拉镜像、观察时多久看一次。
-const POLL: Duration = Duration::from_secs(5);
+pub(super) const POLL: Duration = Duration::from_secs(5);
 /// 一次 `up` 最多等这么久。
-const UP_WAIT: u64 = 600;
+pub(super) const UP_WAIT: u64 = 600;
 /// 跑 `init`、`compose-images` 这种一下就结束的命令的时限。
-const QUICK_JOB: Duration = Duration::from_secs(5 * 60);
+pub(super) const QUICK_JOB: Duration = Duration::from_secs(5 * 60);
 /// 备份的余量，和文件服务一样（ADR-0020）。
-const SPACE_MARGIN_PERCENT: u64 = 5;
-
-/// 这一步没走下去的原因。
-enum Halt {
-    Problem(CoreUpgradeProblem),
-    Canceled,
-    /// 写不了状态文件这样的错误：结果也写不下来，退出，等 Docker 把升级器拉起来再试。
-    Fatal(anyhow::Error),
-}
-
-impl From<anyhow::Error> for Halt {
-    fn from(e: anyhow::Error) -> Self {
-        Self::Fatal(e)
-    }
-}
-
-impl From<CoreUpgradeProblem> for Halt {
-    fn from(p: CoreUpgradeProblem) -> Self {
-        Self::Problem(p)
-    }
-}
-
-fn halt(reason: Failure, message: impl Into<String>) -> Halt {
-    Halt::Problem(problem(reason, message))
-}
+pub(super) const SPACE_MARGIN_PERCENT: u64 = 5;
 
 /// 升级器的入口。`observe` 是观察多久，正式运行是 [`OBSERVE`]。文字按主人的语言写：App 的管理请求会把它存下来
 /// （ADR-0043），升级器进程没有插件管理器，进来时已经读好。
@@ -138,64 +117,6 @@ impl Updater<'_> {
             self.clean_up_after_completed().await;
         }
         Ok(())
-    }
-
-    /// 这个阶段失败或超时了（ADR-0025 “步骤”那张表的最后一列）。
-    async fn handle(&mut self, failure: CoreUpgradeProblem) -> anyhow::Result<()> {
-        tracing::error!(phase = ?self.state.phase, reason = ?failure.reason, message = %failure.message, "升级这一步失败了");
-        match self.state.phase {
-            Phase::Pulling => self.finish(Outcome::Failed, Some(failure)),
-            Phase::BackingUp => self.undo_backing_up(failure).await,
-            Phase::Switching => self.start_rollback(failure),
-            // 迁移可能已经开始了：把旧版本配到迁移过的数据上只会更糟。
-            Phase::Starting | Phase::Observing if self.state.is_irreversible() => {
-                self.finish(Outcome::Unresolved, Some(failure))
-            }
-            Phase::Starting | Phase::Observing => self.start_rollback(failure),
-            Phase::RollingBack => {
-                let failure = match self.state.problem.take() {
-                    Some(first) => problem(
-                        failure.reason,
-                        self.msg(
-                            "upgrade-rollback-cause",
-                            &[
-                                ("message", failure.message.as_str().into()),
-                                ("cause", first.message.as_str().into()),
-                            ],
-                        ),
-                    ),
-                    None => failure,
-                };
-                self.finish(Outcome::RollbackFailed, Some(failure))
-            }
-            Phase::Other => self.finish(Outcome::Unknown, Some(failure)),
-        }
-    }
-
-    fn start_rollback(&mut self, failure: CoreUpgradeProblem) -> anyhow::Result<()> {
-        self.state.problem = Some(failure);
-        self.enter(Phase::RollingBack)
-    }
-
-    /// 什么都还没改，只是可能停了服务：启动回原样。起不来就是真的坏了，不能说“什么都没动”。
-    async fn undo_backing_up(&mut self, failure: CoreUpgradeProblem) -> anyhow::Result<()> {
-        let wait = Duration::from_secs(UP_WAIT);
-        match self.host.compose_up(&self.layout.install_dir, wait).await {
-            Ok(()) => self.finish(Outcome::Failed, Some(failure)),
-            Err(e) => {
-                let message = self.msg(
-                    "upgrade-restore-also-failed",
-                    &[
-                        ("message", failure.message.as_str().into()),
-                        ("error", e.to_string().into()),
-                    ],
-                );
-                self.finish(
-                    Outcome::RollbackFailed,
-                    Some(problem(failure.reason, message)),
-                )
-            }
-        }
     }
 
     fn enter(&mut self, phase: Phase) -> anyhow::Result<()> {
