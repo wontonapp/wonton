@@ -36,7 +36,7 @@ plugins-api-not-paired = 先配對家裡的伺服器，再試。
 
 plugins-api-server-too-old = 家裡的伺服器 { $version } 太舊：這個功能要 { $minimum } 起。
 
-# 安裝、更新、解除安裝任務（crates/wonton-client/src/plugins/tasks.rs）。
+# 安裝、更新、解除安裝任務（crates/wonton-client/src/plugins/tasks/）。
 plugins-tasks-uncertain = 連線中斷了，等不到家用伺服器的結果，看一下已安裝清單。
 
 plugins-tasks-server-changed = 換了家用伺服器，等不到原來那台的結果。
@@ -180,3 +180,8 @@ panel-config-duplicate = 同一個頁面在面板裡出現了兩次。
 panel-sync-failed-read = 從伺服器讀面板設定沒有成功。
 panel-sync-unreadable = 伺服器上的面板設定這台裝置讀不懂，先用本機的。
 panel-pins-refresh-failed = 面板裡 Bot 釘的頁面取不到:{ $error }
+
+# 模型页（ADR-0129）：壳发了这一页当下做不了的动作（没点开服务商、没在登录）。
+models-invalid-action = 不是能在這一頁做的操作。
+# 模型页（ADR-0129）：浏览器授权的回跳不是这次发起的（地址不对或 state 不一致），没交给插件。
+models-login-callback-mismatch = 回來的授權和這裡發起的這次對不上，已作廢。請重新登入。
