@@ -15,13 +15,14 @@ mod backing_up;
 mod fail;
 mod observe;
 mod pull;
+mod rollback;
 mod start;
 mod switch;
 
 use self::fail::{Halt, halt};
 use super::host::{Host, Mount, OneShot, ServiceContainer};
 use super::state::{self, Layout, MAX_UPDATER_STARTS, OBSERVE, Outcome, UpgradeState, problem};
-use super::{CORE_SERVICE, PROJECT, UPDATER_CONTAINER, backup, components};
+use super::{PROJECT, UPDATER_CONTAINER, backup};
 use crate::l10n;
 use crate::plugin::languages::Languages;
 
@@ -198,66 +199,6 @@ impl Updater<'_> {
                 ),
             )
         })
-    }
-
-    async fn rolling_back(&mut self) -> Result<(), Halt> {
-        let limit = self.state.phase_limit_at();
-        let left = limit.saturating_sub(self.host.now());
-        if left == 0 {
-            return Err(halt(
-                Failure::TimedOut,
-                self.msg("upgrade-rollback-timed-out", &[]),
-            ));
-        }
-        let Some(dir) = self.state.backup_dir.clone() else {
-            return Err(halt(
-                Failure::Upstream,
-                self.msg("upgrade-no-backup-dir", &[]),
-            ));
-        };
-        let from = self.state.from.image.clone();
-        // 新版本的核心可能没起来，也可能正在反复重启：停掉它再动它的数据。
-        for container in self
-            .containers()
-            .await?
-            .iter()
-            .filter(|c| c.service == CORE_SERVICE)
-        {
-            self.host.stop(&container.name).await.map_err(|e| {
-                halt(
-                    Failure::Upstream,
-                    self.msg(
-                        "upgrade-stop-core-failed",
-                        &[("error", e.to_string().into())],
-                    ),
-                )
-            })?;
-        }
-        backup::restore_files(&self.layout, &dir, &self.langs).map_err(|e| {
-            halt(
-                Failure::Upstream,
-                self.msg(
-                    "upgrade-restore-failed",
-                    &[("error", format!("{e:#}").into())],
-                ),
-            )
-        })?;
-        components::prepare(self.host, &from, &self.langs)
-            .await
-            .map_err(|e| {
-                halt(
-                    Failure::Upstream,
-                    self.msg(
-                        "upgrade-components-failed",
-                        &[("target", "old".into()), ("error", e.to_string().into())],
-                    ),
-                )
-            })?;
-        self.up(left).await?;
-        let recorded = self.state.from.image_id.as_deref();
-        self.verify_core_image(&from, recorded).await?;
-        self.finish(Outcome::RolledBack, None)?;
-        Ok(())
     }
 
     /// 只留这一次的备份、当前用的和回滚要用的镜像。删不掉不影响升级的结果。
