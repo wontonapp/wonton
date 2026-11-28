@@ -3,9 +3,12 @@
 //! 代理的 TUN 把对端地址伪造成 198.18.0.0/15（fake-IP）。这样得到的“直连”其实经代理出口绕了一圈，
 //! iroh 自己分不出来，照样当正常直连挑；[`PreferRealPaths`] 把这档路径排到真直连和中继后面。
 
-use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
+use std::{
+    fmt,
+    net::{IpAddr, SocketAddr},
+};
 
 use iroh::endpoint::transports::{
     Addr, FourTuple, PathSelection, PathSelectionContext, PathSelector,
@@ -23,6 +26,15 @@ pub enum PathKind {
     Direct,
     /// 经中继服务器转发。
     Relay,
+}
+
+impl fmt::Display for PathKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Direct => "直连",
+            Self::Relay => "中继",
+        })
+    }
 }
 
 /// 当前连接正在使用的传输路径。

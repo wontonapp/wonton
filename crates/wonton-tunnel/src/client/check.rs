@@ -29,10 +29,17 @@ use iroh::endpoint::Connection;
 use tracing::{debug, info};
 
 use super::{
-    Attempt, CLOSE_NORMAL, REVALIDATE_DEADLINE, TunnelClient, TunnelError, TunnelStatus, lock,
-    revalidation_window, streams::StreamCounters, suspend, was_rejected,
+    Attempt, CLOSE_NORMAL, TunnelClient, TunnelError, TunnelStatus, lock, streams::StreamCounters,
+    suspend, was_rejected,
 };
 use crate::error::from_connection_error;
+
+/// 快直连的前台检查窗口。不使用 QUIC RTT：挂起期间积压的确认会把它拉高。
+const REVALIDATE_DEADLINE: Duration = Duration::from_millis(1500);
+/// ADR-0004 的历史中继往返在负载下到过 2.8 秒；未证实慢时不让死连接白等 8 秒。
+const RELAY_REVALIDATE_DEADLINE: Duration = Duration::from_secs(3);
+/// 连续两次主动检查都超过短窗口的路径，沿用定时 probe 的耐心。
+const SLOW_REVALIDATE_DEADLINE: Duration = Duration::from_secs(8);
 
 /// 判死的连接交给还在跑的流这么久收尾，然后才关：正常的一个往返在忙的机器上也就一秒上下，留出它的两倍；
 /// 长轮询和下载本来就会被调用方重来。
@@ -401,3 +408,15 @@ fn retire(conn: Connection) {
         conn.close(CLOSE_NORMAL, b"replaced");
     });
 }
+
+fn revalidation_window(relay: bool, proven_slow: bool) -> Duration {
+    match (relay, proven_slow) {
+        (_, true) => SLOW_REVALIDATE_DEADLINE,
+        (true, false) => RELAY_REVALIDATE_DEADLINE,
+        (false, false) => REVALIDATE_DEADLINE,
+    }
+}
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod check_tests;
