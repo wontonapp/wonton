@@ -13,13 +13,13 @@ use wonton_protocol::{
 
 mod backing_up;
 mod fail;
+mod observe;
 mod pull;
 mod start;
 mod switch;
 
 use self::fail::{Halt, halt};
 use super::host::{Host, Mount, OneShot, ServiceContainer};
-use super::observe::Baseline;
 use super::state::{self, Layout, MAX_UPDATER_STARTS, OBSERVE, Outcome, UpgradeState, problem};
 use super::{CORE_SERVICE, PROJECT, UPDATER_CONTAINER, backup, components};
 use crate::l10n;
@@ -198,33 +198,6 @@ impl Updater<'_> {
                 ),
             )
         })
-    }
-
-    async fn observing(&mut self) -> Result<(), Halt> {
-        let limit = self.state.phase_limit_at();
-        if self.resumed {
-            let left = limit.saturating_sub(self.host.now());
-            if left == 0 {
-                return Err(halt(
-                    Failure::TimedOut,
-                    self.msg("upgrade-observe-timed-out", &[]),
-                ));
-            }
-            self.up(left).await?;
-        }
-        let baseline = Baseline::of(&self.containers().await?);
-        let until = self.host.now() + self.observe.as_secs();
-        loop {
-            if let Some(found) = baseline.problem(&self.containers().await?, &self.langs) {
-                return Err(halt(Failure::Crashed, found));
-            }
-            if self.host.now() >= until {
-                break;
-            }
-            self.host.sleep(POLL).await;
-        }
-        self.finish(Outcome::Completed, None)?;
-        Ok(())
     }
 
     async fn rolling_back(&mut self) -> Result<(), Halt> {
