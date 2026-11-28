@@ -13,8 +13,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 
-use super::{Endpoint, Forwarded, HttpClient, Target, forward_with_deadline};
+use super::super::forward::forward_with_deadline;
+use super::super::target::{Forwarded, Target};
+use crate::http::HttpClient;
 use crate::plugin::languages::Languages;
+use crate::plugin::upstreams::Endpoint;
 
 const WAIT: Duration = Duration::from_secs(10);
 const LIMIT: Duration = Duration::from_secs(30);
