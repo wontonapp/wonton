@@ -10,8 +10,12 @@ use tokio::{
     time::timeout,
 };
 
-use super::{Endpoint, Forwarded, HttpClient, Target, forward_with_limit};
+use super::super::error::ForwardError;
+use super::super::forward::{forward_with_deadline, forward_with_limit};
+use super::super::target::{Forwarded, Target};
+use crate::http::HttpClient;
 use crate::plugin::languages::Languages;
+use crate::plugin::upstreams::Endpoint;
 
 const LIMIT: Duration = Duration::from_millis(300);
 const WAIT: Duration = Duration::from_secs(10);
@@ -47,7 +51,7 @@ async fn forward(endpoint: &Endpoint, request: Request<Body>) -> axum::response:
 
 /// 网页入口（`proxy::forward_with_deadline`）：失败由转发层回 HTML 错误页。
 async fn web(endpoint: &Endpoint, request: Request<Body>) -> axum::response::Response {
-    super::forward_with_deadline(
+    forward_with_deadline(
         &HttpClient::new(),
         Target {
             endpoint,
@@ -70,7 +74,7 @@ async fn web(endpoint: &Endpoint, request: Request<Body>) -> axum::response::Res
 async fn api(
     endpoint: &Endpoint,
     request: Request<Body>,
-) -> Result<axum::response::Response, super::ForwardError> {
+) -> Result<axum::response::Response, ForwardError> {
     forward_with_limit(
         &HttpClient::new(),
         Target {
@@ -165,7 +169,7 @@ async fn forward_or_hands_the_typed_timeout_to_its_caller() {
     });
     let error = timeout(WAIT, api(&endpoint, get("/silent"))).await.unwrap();
     assert!(
-        matches!(error, Err(super::ForwardError::HeaderTimeout)),
+        matches!(error, Err(ForwardError::HeaderTimeout)),
         "{error:?}"
     );
     serving.await.unwrap();
@@ -374,7 +378,7 @@ async fn the_deadline_starts_after_a_fixed_length_stream_without_polling_eof() {
         .unwrap();
     let error = timeout(WAIT, api(&endpoint, request)).await.unwrap();
     assert!(
-        matches!(error, Err(super::ForwardError::HeaderTimeout)),
+        matches!(error, Err(ForwardError::HeaderTimeout)),
         "{error:?}"
     );
     serving.await.unwrap();
@@ -386,7 +390,7 @@ async fn connection_failure_is_not_reported_as_a_header_timeout() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, super::ForwardError::Unreachable(_)),
+        matches!(error, ForwardError::Unreachable(_)),
         "连接失败仍归 Unreachable，由各调用方按原错误格式处理：{error:?}"
     );
 }
