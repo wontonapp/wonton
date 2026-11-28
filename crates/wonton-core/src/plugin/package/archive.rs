@@ -13,7 +13,7 @@ impl PluginPackage {
         super::super::package_files::write_archive(self.source.as_bytes(), &files)
     }
 
-    /// 插件包摘要，见 [`package_files::digest`]：静态网页的文件也算在内，按包里的路径。
+    /// 插件包摘要，见 [`super::super::package_files::digest`]：静态网页的文件也算在内，按包里的路径。
     pub fn digest(&self) -> String {
         let root = self.static_root().unwrap_or_default();
         let hashes = self

@@ -145,7 +145,7 @@ fn check_service_name(
             text(langs, "plugin-install-pkg-service-name-dns", &[]),
         ));
     }
-    // 服务名会拼进网络别名 `<服务名>.<slug>.wonton.internal`（核心连上游的 Host，见 [`super::names`]），
+    // 服务名会拼进网络别名 `<服务名>.<slug>.wonton.internal`（核心连上游的 Host，见 [`super::super::names`]），
     // 结尾不能是 `-`；Bot 服务的别名是 `<服务名>-default`。带 `--` 的裸服务名别名可以和别的插件的容器名
     // 一样，抢走发给它的请求。
     if name.ends_with('-') || name.contains("--") {

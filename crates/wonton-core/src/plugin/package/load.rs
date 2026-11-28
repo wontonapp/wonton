@@ -83,7 +83,7 @@ impl PluginPackage {
         package.with_static(files, langs)
     }
 
-    /// 读插件包目录：`docker-compose.yml` 和它引用的文件，路径和软链接的规则见 [`super::package_files`]。
+    /// 读插件包目录：`docker-compose.yml` 和它引用的文件，路径和软链接的规则见 [`super::super::package_files`]。
     pub fn load_dir(dir: &Path, langs: &Languages) -> Result<Self, PackageError> {
         let opened =
             super::super::package_files::open_dir(dir).map_err(|e| compose_file_error(langs, e))?;
