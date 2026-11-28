@@ -14,9 +14,9 @@ use wonton_protocol::{
 mod backing_up;
 mod fail;
 mod pull;
+mod switch;
 
 use self::fail::{Halt, halt};
-use super::envfile::EnvFile;
 use super::host::{Host, Mount, OneShot, ServiceContainer};
 use super::observe::Baseline;
 use super::state::{self, Layout, MAX_UPDATER_STARTS, OBSERVE, Outcome, UpgradeState, problem};
@@ -185,56 +185,6 @@ impl Updater<'_> {
                 ),
             )
         })
-    }
-
-    async fn switching(&mut self) -> Result<(), Halt> {
-        self.window_left()?;
-        self.switch_image().await?;
-        self.enter(Phase::Starting)?;
-        Ok(())
-    }
-
-    /// 改 `.env`，在新镜像里执行 `init`。重做也不怕：`init` 不动已有的密钥。
-    async fn switch_image(&self) -> Result<(), Halt> {
-        let path = self.layout.env_path();
-        let env = EnvFile::read(&path).map_err(|e| halt(Failure::Upstream, format!("{e:#}")))?;
-        if let Some(key) = env.missing_required_key() {
-            return Err(halt(
-                Failure::Upstream,
-                self.msg(
-                    "upgrade-env-missing-key",
-                    &[
-                        ("path", path.display().to_string().into()),
-                        ("key", key.into()),
-                    ],
-                ),
-            ));
-        }
-        let domain = env.get("WONTON_BASE_DOMAIN").unwrap_or_default().to_owned();
-        let target = self.state.to.image.clone();
-        env.write_image(&path, &target)?;
-        let install = self.layout.install_dir.display().to_string();
-        let mounts = vec![
-            Mount::same_path(&self.layout.install_dir, false),
-            Mount::same_path(&self.layout.data_dir, true),
-        ];
-        let output = self
-            .run_once(
-                "wonton-updater-init",
-                &target,
-                &["init", &install, &domain],
-                mounts,
-            )
-            .await?;
-        if output.exit_code != 0 {
-            // 跳不过去的版本在这里拒绝，并写明先升到哪个版本（已定 3）。
-            let message = self.msg(
-                "upgrade-init-failed",
-                &[("error", output.stderr.trim().into())],
-            );
-            return Err(halt(Failure::InitFailed, message));
-        }
-        Ok(())
     }
 
     async fn starting(&mut self) -> Result<(), Halt> {
