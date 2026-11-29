@@ -37,7 +37,7 @@ const COLD_DIAL_DEADLINE: Duration = Duration::from_secs(30);
 const COLD_DIALS: u32 = 2;
 
 #[derive(Clone, Debug)]
-pub(super) enum SetupFailure {
+pub(crate) enum SetupFailure {
     Bind(String),
     BindTimeout(Duration),
     ProxyStart(String),

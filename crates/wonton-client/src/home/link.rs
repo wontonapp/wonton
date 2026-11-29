@@ -5,7 +5,7 @@ use tokio::task::JoinHandle;
 use wonton_tunnel::{LocalProxy, TunnelClient};
 
 /// 到一台服务器的连接：endpoint、隧道客户端和本地代理同生共死。
-pub(super) struct Link {
+pub(crate) struct Link {
     pub(super) endpoint: Endpoint,
     pub(super) client: TunnelClient,
     pub(super) proxy: LocalProxy,

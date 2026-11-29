@@ -518,7 +518,7 @@ const PAIR_BIND_ATTEMPTS: u32 = 2;
 const PAIR_TICK: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
-pub(super) struct PairingState {
+pub(crate) struct PairingState {
     progress: Option<PairingProgress>,
     text: Option<PairingText>,
     language: Option<Lang>,
