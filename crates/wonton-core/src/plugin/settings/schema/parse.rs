@@ -1,130 +1,17 @@
-//! 设置 Schema 的解析和子集校验（ADR-0077）：只收画得出原生控件的写法，超出子集报 `settings_schema_invalid`。
-//!
-//! 这里只做结构，不看具体值；值由 [`super::value`] 校验。标题和说明按请求语言选好，选项和顺序照包里的 Schema。
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use wonton_protocol::{SettingsSchemaProblem, SettingsSchemaProblemKind};
 
-use super::super::languages::Languages;
-use super::super::manifest::{LocalizedText, Manifest};
+use super::super::super::languages::Languages;
+use super::super::super::manifest::{LocalizedText, Manifest};
+use super::defaults::check_default;
+use super::problems::{invalid_keyword, localized, root_problem, unsupported};
+use super::types::{DESCRIPTION, ENUM_TITLES, Field, Kind, MAX_FIELDS, NAME, Schema, TITLE};
 use crate::l10n;
 
-/// 属性名最长 64，一份 Schema 最多 64 项。
-pub(super) const MAX_FIELDS: usize = 64;
-/// 属性名：小写字母开头，小写字母、数字和下划线。
-const NAME: &str = r"^[a-z][a-z0-9_]*$";
-const TITLE: &str = "x-wonton-title";
-const DESCRIPTION: &str = "x-wonton-description";
-const ENUM_TITLES: &str = "x-wonton-enum-titles";
-
-/// 解析好的设置 Schema。
-#[derive(Debug)]
-pub(crate) struct Schema {
-    /// 设置文件内容的 sha256，写请求带回来核对。
-    pub(crate) digest: String,
-    pub(crate) fields: Vec<Field>,
-    pub(crate) required: BTreeSet<String>,
-    /// `x-wonton-order` 列的显示顺序。
-    pub(crate) order: Vec<String>,
-}
-
-/// 一项设置。
-#[derive(Debug)]
-pub(crate) struct Field {
-    pub(crate) name: String,
-    pub(crate) title: LocalizedText,
-    pub(crate) description: Option<LocalizedText>,
-    pub(crate) kind: Kind,
-    pub(crate) default: Option<Value>,
-}
-
-#[derive(Debug)]
-pub(crate) enum Kind {
-    Toggle,
-    Integer {
-        min: Option<i64>,
-        max: Option<i64>,
-    },
-    Decimal {
-        min: Option<String>,
-        max: Option<String>,
-    },
-    Text {
-        min_length: Option<u32>,
-        max_length: Option<u32>,
-        pattern: Option<String>,
-    },
-    Choice {
-        values: Vec<String>,
-        titles: BTreeMap<String, LocalizedText>,
-        multiple: bool,
-    },
-}
-
-impl Kind {
-    /// 用来自己校验默认值的属性 Schema。
-    fn single(&self) -> Value {
-        match self {
-            Self::Toggle => serde_json::json!({"type": "boolean"}),
-            Self::Integer { min, max } => {
-                let mut schema = serde_json::json!({"type": "integer"});
-                if let Some(min) = min {
-                    schema["minimum"] = (*min).into();
-                }
-                if let Some(max) = max {
-                    schema["maximum"] = (*max).into();
-                }
-                schema
-            }
-            Self::Decimal { min, max } => {
-                let mut schema = serde_json::json!({"type": "number"});
-                if let Some(min) = min {
-                    schema["minimum"] = serde_json::json!(to_number(min));
-                }
-                if let Some(max) = max {
-                    schema["maximum"] = serde_json::json!(to_number(max));
-                }
-                schema
-            }
-            Self::Text {
-                min_length,
-                max_length,
-                pattern,
-            } => {
-                let mut schema = serde_json::json!({"type": "string"});
-                if let Some(min) = min_length {
-                    schema["minLength"] = (*min).into();
-                }
-                if let Some(max) = max_length {
-                    schema["maxLength"] = (*max).into();
-                }
-                if let Some(pattern) = pattern {
-                    schema["pattern"] = pattern.clone().into();
-                }
-                schema
-            }
-            Self::Choice {
-                values, multiple, ..
-            } => {
-                let items = serde_json::json!({"type": "string", "enum": values});
-                if *multiple {
-                    serde_json::json!({"type": "array", "items": items, "uniqueItems": true})
-                } else {
-                    items
-                }
-            }
-        }
-    }
-}
-
-fn to_number(raw: &str) -> f64 {
-    raw.parse().unwrap_or_default()
-}
-
 /// 解析并校验设置文件。不合格时返回全部问题，按属性顺序。
-pub(super) fn parse(
+pub(in crate::plugin::settings) fn parse(
     manifest: &Manifest,
     bytes: &[u8],
     langs: &Languages,
@@ -183,19 +70,14 @@ pub(super) fn parse(
         return Err(problems);
     }
     Ok(Schema {
-        digest: format!("sha256:{}", super::super::package_files::sha256_hex(bytes)),
+        digest: format!(
+            "sha256:{}",
+            super::super::super::package_files::sha256_hex(bytes)
+        ),
         fields,
         required,
         order,
     })
-}
-
-fn root_problem(langs: &Languages, id: &'static str) -> SettingsSchemaProblem {
-    SettingsSchemaProblem {
-        name: None,
-        kind: SettingsSchemaProblemKind::InvalidSchema,
-        message: l10n::text(langs, id, &[]),
-    }
 }
 
 fn check_root(
@@ -228,18 +110,6 @@ fn check_root(
     match root.get("additionalProperties") {
         Some(Value::Bool(false)) => {}
         _ => problems.push(root_problem(langs, "plugin-settings-schema-additional")),
-    }
-}
-
-fn unsupported(langs: &Languages, name: Option<&str>, key: &str) -> SettingsSchemaProblem {
-    SettingsSchemaProblem {
-        name: name.map(str::to_owned),
-        kind: SettingsSchemaProblemKind::UnsupportedKeyword,
-        message: l10n::text(
-            langs,
-            "plugin-settings-schema-unsupported",
-            &[("key", key.into())],
-        ),
     }
 }
 
@@ -284,18 +154,6 @@ fn required_names(
         )),
     }
     names
-}
-
-fn invalid_keyword(
-    langs: &Languages,
-    name: Option<&str>,
-    id: &'static str,
-) -> SettingsSchemaProblem {
-    SettingsSchemaProblem {
-        name: name.map(str::to_owned),
-        kind: SettingsSchemaProblemKind::InvalidKeyword,
-        message: l10n::text(langs, id, &[]),
-    }
 }
 
 fn order(
@@ -419,45 +277,6 @@ fn sensitive(schema: &Map<String, Value>) -> bool {
     matches!(schema.get("writeOnly"), Some(Value::Bool(true)))
         || matches!(schema.get("x-wonton-secret"), Some(Value::Bool(true)))
         || schema.get("format").and_then(Value::as_str) == Some("password")
-}
-
-fn localized(
-    value: Option<&Value>,
-    langs: &Languages,
-    name: &str,
-    kind: SettingsSchemaProblemKind,
-    id: &'static str,
-) -> Result<LocalizedText, SettingsSchemaProblem> {
-    let Some(value) = value else {
-        return Err(SettingsSchemaProblem {
-            name: Some(name.to_owned()),
-            kind,
-            message: l10n::text(langs, id, &[]),
-        });
-    };
-    let Some(map) = value.as_object() else {
-        return Err(SettingsSchemaProblem {
-            name: Some(name.to_owned()),
-            kind: SettingsSchemaProblemKind::InvalidKeyword,
-            message: l10n::text(langs, id, &[]),
-        });
-    };
-    let mut text = LocalizedText::new();
-    for (lang, value) in map {
-        if let Some(value) = value.as_str() {
-            text.insert(lang.clone(), value.to_owned());
-        } else {
-            text.insert(lang.clone(), String::new());
-        }
-    }
-    if text.values().all(String::is_empty) {
-        return Err(SettingsSchemaProblem {
-            name: Some(name.to_owned()),
-            kind: SettingsSchemaProblemKind::MissingTitle,
-            message: l10n::text(langs, id, &[]),
-        });
-    }
-    Ok(text)
 }
 
 fn parse_kind(
@@ -696,21 +515,4 @@ fn enum_titles(
         );
     }
     Ok(titles)
-}
-
-fn check_default(
-    value: &Value,
-    kind: &Kind,
-    langs: &Languages,
-    name: &str,
-) -> Result<(), SettingsSchemaProblem> {
-    let schema = kind.single();
-    if !jsonschema::draft202012::is_valid(&schema, value) {
-        return Err(SettingsSchemaProblem {
-            name: Some(name.to_owned()),
-            kind: SettingsSchemaProblemKind::InvalidDefault,
-            message: l10n::text(langs, "plugin-settings-schema-default", &[]),
-        });
-    }
-    Ok(())
 }
