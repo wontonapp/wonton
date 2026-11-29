@@ -267,7 +267,7 @@ class ChatTelegramUITestSupport: XCTestCase {
             return XCTFail("旁聊卡片被底栏提示盖得点不到\n\(app.debugDescription)", file: file, line: line)
         }
         let point = CGPoint(x: card.frame.midX, y: (clearTop + clearBottom) / 2)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
         guard wait(10, until: { app.buttons["barBack"].exists }) else {
             return XCTFail("点了旁聊卡片没进旁聊\n\(app.debugDescription)", file: file, line: line)
         }
