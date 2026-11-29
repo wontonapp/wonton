@@ -2,7 +2,8 @@
 
 use wonton_protocol::PermissionLine;
 
-use super::{Draft, choices, emphasized, line};
+use super::draft::{Draft, choices};
+use super::text::{emphasized, line};
 use crate::l10n;
 use crate::plugin::languages::Languages;
 
