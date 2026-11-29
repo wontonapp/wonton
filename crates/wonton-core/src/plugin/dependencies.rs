@@ -390,3 +390,48 @@ impl PluginManager {
             .insert((consumer.to_string(), capability.to_owned()), endpoint);
     }
 }
+
+#[cfg(test)]
+impl PluginManager {
+    /// 使用方对这项能力明确选的提供方（没选、选了“不用”为空）。
+    pub(crate) fn selected_provider_for_test(
+        &self,
+        consumer: &str,
+        capability: &str,
+    ) -> Option<String> {
+        self.dependencies
+            .load()
+            .ok()?
+            .selection(consumer, None, capability)
+            .and_then(|binding| binding.provider().map(str::to_owned))
+    }
+
+    /// 抹掉这个使用方的连接行，模拟“选择在、连接行根本没写进去”（目标 Bot 不可用、手改记录）。
+    pub(crate) fn forget_connection_for_test(&self, consumer: &str) {
+        self.dependencies
+            .change(|state| state.connections.retain(|c| c.consumer != consumer))
+            .unwrap();
+    }
+
+    /// 把这条连接标成没就绪、带 problem，模拟提供方停着或失败留下的连接行。
+    pub(crate) fn mark_connection_broken_for_test(
+        &self,
+        consumer: &str,
+        provider: &str,
+        capability: &str,
+    ) {
+        self.dependencies
+            .change(|state| {
+                if let Some(connection) = state.connections.iter_mut().find(|connection| {
+                    connection.consumer == consumer
+                        && connection.provider == provider
+                        && connection.capability == capability
+                        && connection.consumer_bot.is_none()
+                }) {
+                    connection.ready = false;
+                    connection.problem = Some("broken".into());
+                }
+            })
+            .unwrap();
+    }
+}
