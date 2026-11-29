@@ -148,6 +148,7 @@ async fn placing_what_already_has_a_record_clears_the_leftovers() {
     assert!(!data.exists());
 }
 
+/// 放文件失败时也要回 tusd 的响应：客户端没有 `Location` 就没法问进度，可之后清理照样会把文件放好。
 #[tokio::test]
 async fn creating_a_complete_upload_answers_with_its_location_even_if_placing_fails() {
     let (home, fake, tusd) = home().await;
