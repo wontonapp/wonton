@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 use wonton_protocol::{JoinRequest, MemberStatus};
 
-use super::{MemberEvent, Members, MembersError, Stored, code_hash};
+use super::pairing::code_hash;
+use super::{MemberEvent, Members, MembersError, Stored};
 use crate::device::Devices;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

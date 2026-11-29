@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use wonton_protocol::{BotRef, MemberRemoval, MemberStatus};
 
-use super::{Members, MembersError, Stored};
+use super::{MemberEvent, MemberRecord, Members, MembersError, Stored};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Lifecycle {
@@ -133,5 +133,41 @@ impl Members {
         let mut next = stored.clone();
         change(&mut next)?;
         self.commit(&mut stored, next)
+    }
+
+    /// 移除家人：状态改成“已移除”，作废他的码，发 [`MemberEvent::Removed`]。吊销设备由调用方做
+    /// （要走 [`crate::device::Devices`]，隧道连接立即断开）。
+    pub fn remove(
+        &self,
+        username: &str,
+        delete_home: bool,
+        keep_bot_data: bool,
+    ) -> Result<MemberRecord, MembersError> {
+        let mut stored = self.lock();
+        let mut next = stored.clone();
+        let member = next
+            .members
+            .iter_mut()
+            .find(|member| member.username == username)
+            .ok_or_else(|| MembersError::NotFound(username.to_owned()))?;
+        member.status = MemberStatus::Removed;
+        // 保留哈希才能向持旧码的设备说明成员已移除；保留收尾选项才能在失败或重启后继续。
+        let record = member.clone();
+        next.lifecycle
+            .entry(username.to_owned())
+            .or_default()
+            .removal = Some(wonton_protocol::MemberRemoval {
+            delete_home,
+            keep_bot_data,
+        });
+        self.commit(&mut stored, next)?;
+        drop(stored);
+        tracing::info!(member = %username, "家人已移除");
+        let _ = self.events.send(MemberEvent::Removed {
+            username: username.to_owned(),
+            delete_home,
+            keep_bot_data,
+        });
+        Ok(record)
     }
 }
