@@ -7,7 +7,7 @@ use hyper::{Method, StatusCode};
 use serde_json::json;
 use wonton_protocol::media::{MediaKind, MediaOperation};
 
-use super::Bed;
+use super::common::Bed;
 use crate::http::HttpClient;
 use crate::media::Media;
 use crate::media::provider::credential_name;

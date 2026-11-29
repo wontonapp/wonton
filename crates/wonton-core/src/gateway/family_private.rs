@@ -238,5 +238,5 @@ pub(super) async fn retry(
 }
 
 #[cfg(test)]
-#[path = "family_private_tests.rs"]
+#[path = "family_private_tests/mod.rs"]
 mod tests;
