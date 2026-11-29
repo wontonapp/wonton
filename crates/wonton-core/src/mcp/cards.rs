@@ -12,7 +12,7 @@ pub use actions::{agent_permission, pin_main, save_file, uninstall};
 pub use draft::Draft;
 pub use install::{agent_install, agent_update, install};
 pub(crate) use permission::set_permission;
-pub(crate) use render::permission_lines;
+pub(super) use render::permission_lines;
 pub use render::{added_lines, highest_confirm, risky_lines};
 pub(crate) use render::{highest_confirm_for, mark_nvme_risk};
 pub(crate) use text::line;
