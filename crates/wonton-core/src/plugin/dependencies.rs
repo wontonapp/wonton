@@ -413,7 +413,7 @@ impl PluginManager {
             .unwrap();
     }
 
-    /// 把这条连接标成没就绪、带 problem，模拟提供方停着或失败留下的连接行。
+    /// 给这条连接写上 problem（`ready` 保持原样，和连接失败留下的行一样）。
     pub(crate) fn mark_connection_broken_for_test(
         &self,
         consumer: &str,
@@ -428,7 +428,6 @@ impl PluginManager {
                         && connection.capability == capability
                         && connection.consumer_bot.is_none()
                 }) {
-                    connection.ready = false;
                     connection.problem = Some("broken".into());
                 }
             })

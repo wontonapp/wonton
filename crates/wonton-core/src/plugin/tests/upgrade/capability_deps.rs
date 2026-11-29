@@ -393,7 +393,7 @@ async fn a_checked_provider_wins_over_another_default_provider() {
     );
 }
 
-/// 默认是别家、主人明确把使用方选到 hello：hello 的连接行不在或坏了时，它的升级页仍列这个使用方。
+/// 默认是别家、主人明确把使用方选到 hello：hello 的连接行不在或带着 problem 时，它的升级页仍列这个使用方。
 async fn hello_explicitly_selected() -> (
     FakeGitHub,
     FakeDocker,
@@ -451,7 +451,8 @@ async fn a_provider_explicitly_selected_without_a_connection_is_still_offered() 
     );
 }
 
-/// 明确选过这家、连接行还在但没就绪（提供方停着、上次失败）：也列，能在升级页重试。
+/// 明确选过这家、连接行还在但带着 problem（提供方停着、重选那次失败）：也列，能在升级页重试；
+/// 这种行 `ready` 是 true，只靠 `problem` 认出来。
 #[tokio::test]
 async fn a_provider_explicitly_selected_with_a_broken_connection_is_still_offered() {
     let (github, _docker, m, _dir) = hello_explicitly_selected().await;
