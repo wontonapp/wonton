@@ -6,10 +6,10 @@ use std::sync::Arc;
 use wonton_l10n::l10n;
 use wonton_protocol::{CoreError, ImageUpload, UploadSource};
 
+use super::ComposerLink;
+use super::attachment::file_item;
 use super::state::{MAX_ATTACHMENTS, Outgoing};
-use super::{
-    ComposerLink, check_file_name, check_image_type, file_item, invalid, now_ms, random_hex,
-};
+use super::validate::{check_file_name, check_image_type, invalid, now_ms, random_hex};
 use crate::l10n::{CATALOG, language};
 
 /// 一次发送里的一项。
