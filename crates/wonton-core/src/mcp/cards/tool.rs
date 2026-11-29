@@ -2,7 +2,8 @@ use rmcp::model::Tool;
 use serde_json::Value;
 use wonton_protocol::{ConfirmationCategory, ConfirmationTool, ConfirmationToolImpact};
 
-use super::{Draft, choices, line};
+use super::draft::{Draft, choices};
+use super::text::line;
 use crate::l10n;
 use crate::mcp::risky;
 use crate::plugin::languages::Languages;
