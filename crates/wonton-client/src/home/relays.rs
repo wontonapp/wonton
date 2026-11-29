@@ -34,7 +34,7 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// 每次请求和本地编辑都加一代：迟到的读或保存回来时，哦对不上就丢掉，不盖掉更新的状态。
 #[derive(Default)]
-pub(super) struct RelaysState {
+pub(crate) struct RelaysState {
     snapshot: Option<RelaySettingsSnapshot>,
     epoch: u64,
 }

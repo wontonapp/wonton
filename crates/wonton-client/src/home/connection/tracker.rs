@@ -5,7 +5,7 @@ use std::time::Instant;
 use wonton_protocol::{ConnectionCheck, DeviceNetwork, HomeFailure};
 
 #[derive(Debug, Default)]
-pub(in crate::home) struct Tracker {
+pub(crate) struct Tracker {
     pub(super) outage_since: Option<Instant>,
     pub(super) network: Option<DeviceNetwork>,
     pub(super) relay: ConnectionCheck,

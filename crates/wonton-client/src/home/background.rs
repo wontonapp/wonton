@@ -8,7 +8,10 @@ use std::time::Instant;
 use tokio::sync::watch;
 use wonton_protocol::{HomeStatus, HomeViewModel, PushMethod};
 
-use super::{HomeLink, MEDIA_RELEASE_GRACE};
+use super::HomeLink;
+
+/// 网页媒体停下后继续保活这么久，盖住换曲的一瞬和暂停后马上回来。
+const MEDIA_RELEASE_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl HomeLink {
     /// `AppForegrounded`：在后台检查连接，必要时重连。

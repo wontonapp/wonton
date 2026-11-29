@@ -63,7 +63,7 @@ pub(super) struct Reading {
 }
 
 #[derive(Debug)]
-pub(super) struct Quality {
+pub(crate) struct Quality {
     path: Option<(usize, PathKind, TransportAddr)>,
     seen: Counters,
     sampled_at: Option<Instant>,
