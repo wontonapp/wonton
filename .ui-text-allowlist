@@ -9,4 +9,11 @@ crates/wonton-protocol/src/media/task/state.rs | #56 先例：protocol crate 没
 crates/wonton-protocol/src/media/session.rs | #56 先例：protocol crate 没有字符串目录；serde 报错和 panic 提示只给开发者看 | 2027-05-14
 crates/wonton-protocol/src/media/view.rs | 同 media 先例：protocol crate 没有字符串目录；serde 报错只给开发者看 | 2027-05-25
 crates/wonton-protocol/src/inbox_request.rs | 同 media 先例：protocol crate 没有字符串目录；MCP 工具入参的 serde 报错只给开发者看 | 2027-05-14
-crates/wonton-protocol/src/inbox_validate.rs | 同 media 先例：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/action.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/answer.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/choice.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/confirm.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/error.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/id.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/item.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
+crates/wonton-protocol/src/inbox_validate/network.rs | 从 inbox_validate.rs 原样搬出：protocol crate 没有字符串目录；字段校验错误只给开发者和日志看 | 2027-05-14
