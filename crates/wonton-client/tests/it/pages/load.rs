@@ -149,3 +149,44 @@ async fn tab_load_succeeded_clears_failure_without_counting_a_reload() {
         .unwrap();
     assert_eq!(item(&rig.app.pages(), &page_tab).state, TabState::Ready);
 }
+
+#[tokio::test]
+async fn cold_start_loading_keeps_cached_plugin_until_a_real_list_arrives() {
+    let mut rig = Rig::new().await;
+    let plugin_id = "app.cold";
+    let page_id = "cold";
+    let plugin = web_plugin(
+        plugin_id,
+        PluginState::Running {
+            health: PluginHealth::Healthy,
+        },
+        vec![page(page_id)],
+    );
+    rig.core.set_lists(vec![vec![plugin]]);
+    rig.connected().await;
+    wait_pages(&rig, |_view| rig.app.plugins().installed.is_some()).await;
+    let page_tab = tab(plugin_id, Some(page_id));
+    wait_my_app(&rig, &page_tab).await;
+    std::fs::remove_file(rig.data_dir().join("installed-plugins.json")).unwrap();
+    rig.core.set_lists(vec![Vec::new()]);
+    rig.reopen();
+    // 列表还没读到：我的应用行按缓存的标题和图标显示，红点不乱亮。
+    let sidebar = rig.app.plugins().sidebar;
+    assert_eq!(sidebar.apps.len(), 1);
+    assert_eq!(sidebar.apps[0].title, "标题 app.cold");
+
+    rig.app
+        .dispatch(Action::Plugins {
+            action: wonton_protocol::PluginAction::RefreshPlugins,
+        })
+        .unwrap();
+    let removed = wait_pages(&rig, |view| view.uninstalled == ["标题 app.cold"]).await;
+    assert!(removed.my_app_candidates.is_empty());
+    assert_eq!(removed.uninstalled, vec!["标题 app.cold"]);
+    rig.app
+        .dispatch(Action::Pages {
+            action: wonton_protocol::PageAction::DismissUninstalledTabs,
+        })
+        .unwrap();
+    assert!(rig.app.pages().uninstalled.is_empty());
+}
