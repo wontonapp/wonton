@@ -322,5 +322,5 @@ pub(in crate::gateway) fn remember_redirect(
 }
 
 #[cfg(test)]
-#[path = "oidc_tests.rs"]
+#[path = "oidc_tests/mod.rs"]
 mod tests;
