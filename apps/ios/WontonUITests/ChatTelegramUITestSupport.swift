@@ -153,23 +153,25 @@ class ChatTelegramUITestSupport: XCTestCase {
         return (top, bottom)
     }
 
-    /// 整个落在顶栏和输入框之间。列表垫在半透明的顶栏下面，那里的元素 `isHittable` 也是真，点下去点到的是顶栏；
-    /// 输入框上面的附件区和旁聊提示一样盖住列表。
+    /// 元素的中点落在顶栏和输入框之间。列表垫在半透明的顶栏下面，那里的元素 `isHittable` 也是真，点下去点到的是顶栏；
+    /// 输入框上面的附件区和旁聊提示一样盖住列表。只要求中点是因为贴底的那条可能被底栏提示压住一两条字的边，
+    /// 按住的是中点，中点露出来就点得到。
     func inView(_ node: XCUIElement) -> Bool {
         guard node.exists, node.isHittable else { return false }
         let (top, bottom) = visibleBounds()
-        return node.frame.minY > top && node.frame.maxY < bottom
+        let middle = node.frame.midY
+        return middle > top && middle < bottom
     }
 
-    /// 一段一段翻到元素整个在可见区里。默认往回翻；元素已经画在输入框下面时朝新消息翻，
+    /// 一段一段翻到元素中点在可见区里。默认往回翻；元素已经画在底栏提示或输入框下面时朝新消息翻，
     /// 房间开在落点上，紧贴着落点下面的东西（旁聊卡）不用先翻到最上面再回来。
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         for step in 0..<200 {
             if inView(element) { return }
             if element.exists {
-                // 已经画出来、但在输入框下面（朝新消息的一侧）就往下翻，其余往回翻。
+                // 已经画出来、但在底栏提示或输入框下面（朝新消息的一侧）就往下翻，其余往回翻。
                 // 旁聊页开着时树里有两个 “Message”，走 `input` 取第一份。
-                if element.frame.minY > input.frame.minY { dragUp() } else { dragDown() }
+                if element.frame.midY > visibleBounds().bottom { dragUp() } else { dragDown() }
             } else if step < 12 {
                 // 没画出来就按锚点猜：房间开在落点上，落点下面紧贴的卡（旁聊卡）要先往回翻。
                 dragDown()
@@ -182,12 +184,12 @@ class ChatTelegramUITestSupport: XCTestCase {
     }
 
     /// 点一下输入框，等它真拿到键盘焦点；没拿到就重试。焦点还在上一个框里时 typeText 会打进那个框。
-    /// 盖层开着时树里有两份输入框，焦点落在哪一份都算拿到。
+    /// 按标识找：附件附言、转发搜索框和主输入框的标识各不相同；盖层开着时同一标识有两份，焦点落在哪一份都算拿到。
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         for _ in 0..<5 {
             field.tap()
             // XCUITest 没有公开的焦点 API，`hasKeyboardFocus` 走 KVC 读。
-            let fields = app.textViews.matching(identifier: "Message").allElementsBoundByIndex
+            let fields = app.descendants(matching: .any).matching(identifier: field.identifier).allElementsBoundByIndex
             if fields.contains(where: { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }) { return }
         }
         XCTFail("输入框一直没拿到键盘焦点\n\(app.debugDescription)", file: file, line: line)
@@ -225,10 +227,10 @@ class ChatTelegramUITestSupport: XCTestCase {
     }
 
     /// 旁聊里打开附件面板，等相册网格出来，返回第一张照片。主对话被盖住时它的输入栏还在无障碍树里，
-    /// 盖层后加，取最后那一间。
+    /// 盖层后加，取最后那一间。两间的按钮叠在同一点，命中测试却落在 safeAreaBar 的整条底上被判成点不到，按坐标点。
     func openSideAttach(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let attaches = app.buttons.matching(identifier: "composerAttach").allElementsBoundByIndex
-        tap(attaches.last ?? app.buttons["composerAttach"].firstMatch, file: file, line: line)
+        forceTap(attaches.last ?? app.buttons["composerAttach"].firstMatch, file: file, line: line)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.alerts.buttons.element(boundBy: 1)
         let first = app.buttons["attachPhoto.0"]
@@ -266,9 +268,13 @@ class ChatTelegramUITestSupport: XCTestCase {
         guard clearBottom - clearTop >= 8 else {
             return XCTFail("旁聊卡片被底栏提示盖得点不到\n\(app.debugDescription)", file: file, line: line)
         }
-        let point = CGPoint(x: card.frame.midX, y: (clearTop + clearBottom) / 2)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
-        guard wait(10, until: { app.buttons["barBack"].exists }) else {
+        let nav = app.buttons["barBack"]
+        let inset: CGFloat = 4
+        let target = CGPoint(x: card.frame.midX, y: (clearTop + clearBottom) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: target.x, dy: target.y)).tap()
+        // 盖层从右边推进来，元素一出现就在树里、但还在屏幕外；旁聊顶栏的返回键滑到它该在的位置才算盖好，
+        // 这之前按输入栏的坐标点会点到后面的主对话。
+        guard wait(10, until: { nav.exists && nav.frame.minX <= inset }) else {
             return XCTFail("点了旁聊卡片没进旁聊\n\(app.debugDescription)", file: file, line: line)
         }
     }

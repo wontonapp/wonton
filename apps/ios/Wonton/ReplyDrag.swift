@@ -6,6 +6,7 @@ import WontonClient
 /// 松手时过了阈值就进入回复状态，不管过没过都弹回原位。
 ///
 /// 水平方向占优才接管，竖向滚动、长按菜单和链接照旧；从屏幕左边缘起手的留给系统返回。
+/// 表格这类气泡里自带横向滚动的，两边同时认：表格照常跟着滚，这一行也照常进回复。
 struct ReplyDrag: ViewModifier {
     /// 核心随菜单给的引用；没有（这条不能回复）就不认拖动。
     let quote: QuotedMessage?
@@ -120,5 +121,14 @@ private final class ReplyPanProbe: UIView, UIGestureRecognizerDelegate {
         case .cancelled, .failed: ended?(true)
         default: break
         }
+    }
+
+    /// 气泡里自带横向滚动的表格要两边同时认：只让表格认的话左拖全被它吃掉，这一行永远进不了回复。
+    /// 竖向滚动时这一行因 `gestureRecognizerShouldBegin` 的速度方向不接管，交给滚动视图。
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        other.view is UIScrollView
     }
 }

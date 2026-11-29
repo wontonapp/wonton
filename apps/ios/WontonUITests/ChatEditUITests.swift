@@ -176,10 +176,13 @@ final class ChatEditUITests: XCTestCase {
         return (top, bottom)
     }
 
+    /// 元素的中点落在顶栏和输入框之间。列表垫在半透明顶栏下面的元素 `isHittable` 也是真，点下去点到顶栏；
+    /// 贴底的那条可能被底栏提示压住一两条字的边，按住的是中点，中点露出来就点得到。
     private func inView(_ node: XCUIElement) -> Bool {
         guard node.exists, node.isHittable else { return false }
         let (top, bottom) = visibleBounds()
-        return node.frame.minY > top && node.frame.maxY < bottom
+        let middle = node.frame.midY
+        return middle > top && middle < bottom
     }
 
     private func waitForFloatingDateToFade(file: StaticString = #filePath, line: UInt = #line) {
@@ -189,14 +192,14 @@ final class ChatEditUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    /// 翻到元素整个露在顶栏、输入框和底栏提示之间：画出来的按位置翻，没画出来先往旧消息那头找。
+    /// 翻到元素中点在顶栏、输入框和底栏提示之间：画出来的按位置翻，没画出来先往旧消息那头找。
     /// 一次甩动会跳过几屏，找过头就换一头再来。
     private func revealBackwards(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         // 每次甩动约 7 秒：先 40 段往旧消息找，找过头再 20 段往回，留在用例的 600 秒上限里。
         for (backwards, limit) in [(true, 40), (false, 20)] {
             for _ in 0..<limit {
                 if inView(element) { return }
-                let forward = element.exists && element.frame.minY > input.frame.minY
+                let forward = element.exists && element.frame.midY > visibleBounds().bottom
                 drag(backwards: backwards ? !forward : forward)
             }
         }

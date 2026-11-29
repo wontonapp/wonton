@@ -13,6 +13,9 @@ final class ChatTelegramSideChatUITests: ChatTelegramUITestSupport {
         tap(app.buttons["sideChatStart"])
         XCTAssertTrue(app.buttons["barBack"].waitForExistence(timeout: 10), "发完第一句没进旁聊\n\(app.debugDescription)")
         XCTAssertTrue(text(startingWith: "Hello side").waitForExistence(timeout: 10), "第一句没发进旁聊")
+        // 盖层从右边推进来；元素先进树、盖住主对话要等滑动走完。返回键滑到该在的位置才算盖好。
+        let nav = app.buttons["barBack"]
+        XCTAssertTrue(wait(10) { nav.exists && nav.frame.minX <= 4 }, "旁聊没有滑进来")
         XCTAssertFalse(app.textViews["Message"].firstMatch.isHittable, "旁聊没盖住主对话")
         shot("side-chat-new")
     }

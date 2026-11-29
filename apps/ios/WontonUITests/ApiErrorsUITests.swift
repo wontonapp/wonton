@@ -17,6 +17,7 @@ final class ApiErrorsUITests: XCTestCase {
 
         let notReady = app.descendants(matching: .any)["problemFixture-notReady"]
         XCTAssertTrue(notReady.waitForExistence(timeout: 10), "夹具屏没有出错页\n\(app.debugDescription)")
+        let invalidInput = app.descendants(matching: .any)["problemFixture-invalidInput"]
 
         // 标题是壳自己的类别话，原文一条都不在正文里。
         XCTAssertTrue(app.staticTexts["Not available right now"].exists, "notReady 没有自己的标题")
@@ -25,13 +26,15 @@ final class ApiErrorsUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts[text].exists, "核心原文还在正文里：\(text)")
         }
 
-        // 夹具里四张出错页各有一份默认收起的详情；按标识点，不按第几个（中间还夹着另外两个类别）。
+        // 夹具里四张出错页各有一份默认收起的详情，点的是各自卡片里的那一份，不按第几个（中间还夹着另外两个类别）。
+        // 按卡片找而不是按“<卡片>-details”：卡片开了 `children: .contain`，里面按钮自己的标识在个别卡上会被卡片那层盖掉，
+        // 标签 “Details” 和卡片范围才是稳的。
         let toggles = app.buttons.matching(NSPredicate(format: "label == 'Details'"))
         XCTAssertEqual(toggles.count, 4, "每张出错页都该有一个默认收起的详情\n\(app.debugDescription)")
-        let notReadyToggle = app.buttons["problemFixture-notReady-details"]
-        let invalidInputToggle = app.buttons["problemFixture-invalidInput-details"]
-        XCTAssertTrue(notReadyToggle.exists, "notReady 的详情开关没有自己的标识")
-        XCTAssertTrue(invalidInputToggle.exists, "invalidInput 的详情开关没有自己的标识")
+        let notReadyToggle = notReady.buttons["Details"].firstMatch
+        let invalidInputToggle = invalidInput.buttons["Details"].firstMatch
+        XCTAssertTrue(notReadyToggle.exists, "notReady 的卡片里没有详情开关")
+        XCTAssertTrue(invalidInputToggle.exists, "invalidInput 的卡片里没有详情开关")
         try tapVisible(notReadyToggle, in: app)
         XCTAssertTrue(
             app.staticTexts[details["problemFixture-notReady"]!].waitForExistence(timeout: 5),
