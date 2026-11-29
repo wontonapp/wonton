@@ -1,15 +1,18 @@
 //! 清单的 `spec` 下限：新字段、新取值、新变量和能力依赖都要报出位置和该升到的版本；表要和核心支持的
 //! 版本、照规范手抄的期望清单一致。
 //!
-//! 各行为分在同名子模块，共用的清单和服务夹具留在这里。
+//! 各行为分在同名子模块，共用的清单和服务夹具在 `common`。
 
 use serde_json::{Value, json};
 
 use crate::plugin::spec_floor::{Added, TABLE, problems};
 use crate::plugin::store_info::SPEC_VERSION;
+use common::{document, healthchecked, plain};
 
 #[path = "spec_floor_tests/capabilities.rs"]
 mod capabilities;
+#[path = "spec_floor_tests/common.rs"]
+mod common;
 #[path = "spec_floor_tests/compose_fields.rs"]
 mod compose_fields;
 #[path = "spec_floor_tests/devices_and_remote.rs"]
@@ -28,20 +31,3 @@ mod table;
 mod variables;
 #[path = "spec_floor_tests/webui_health.rs"]
 mod webui_health;
-
-fn document(spec: &str, manifest: Value, service: Value) -> Value {
-    let mut x_wonton = json!({"spec": spec, "id": "app.test", "permissions": []});
-    x_wonton
-        .as_object_mut()
-        .unwrap()
-        .extend(manifest.as_object().unwrap().clone());
-    json!({"services": {"web": service}, "x-wonton": x_wonton})
-}
-
-fn plain() -> Value {
-    json!({"image": "nginx"})
-}
-
-fn healthchecked() -> Value {
-    json!({"image": "nginx", "healthcheck": {"test": ["CMD", "true"]}})
-}
