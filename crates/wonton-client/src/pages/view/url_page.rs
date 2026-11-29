@@ -4,10 +4,8 @@ use wonton_protocol::{
     CoreError, PlacedTab, PluginsViewModel, TabIcon, TabLayout, TabPage, TabRef, TabState,
 };
 
-use super::{
-    PagesState, StoredItem, StoredPage, invalid, is_https_url, load_failed_details,
-    page_from_metadata,
-};
+use super::super::{PagesState, StoredItem, StoredPage, invalid};
+use super::{is_https_url, load_failed_details, page_from_metadata};
 use crate::l10n::{CATALOG, language};
 use wonton_l10n::l10n;
 

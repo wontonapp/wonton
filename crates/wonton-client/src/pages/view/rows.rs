@@ -5,7 +5,7 @@ use wonton_protocol::{
     SidebarOpen, TabIcon, TabLayout, TabRef, TabState,
 };
 
-use super::{PagesState, StoredApp, StoredItem, StoredPage};
+use super::super::{PagesState, StoredApp, StoredItem, StoredPage};
 
 /// 行拆开后、拼 [`SidebarApp`](wonton_protocol::SidebarApp) 前的中间值，`plugin_row` 和 `page_row` 共用。
 pub(crate) struct AppRow {

@@ -5,10 +5,10 @@ use wonton_protocol::{
     TabLayout, TabPage, TabRef, TabState,
 };
 
+use super::super::{PagesState, StoredItem, StoredPage, bot};
 use super::{
-    PagesState, StoredItem, StoredPage, bot, build_url_page, load_failed_details,
-    metadata_for_plugin, page_from_metadata, page_state, page_url, path_title, plugin_title_of,
-    stored_or_placeholder,
+    build_url_page, load_failed_details, metadata_for_plugin, page_from_metadata, page_state,
+    page_url, path_title, plugin_title_of, stored_or_placeholder,
 };
 
 use crate::l10n::{CATALOG, language};
