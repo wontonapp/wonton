@@ -13,7 +13,7 @@ use super::interpolate;
 use super::store_info::SpecVersion;
 
 /// 清单里一处新增的写法。
-enum Added {
+pub(super) enum Added {
     /// `x-wonton` 下的一个字段，按路径找；路径里的 `"*"` 匹配所在表里的任意一个键，报错写实际的键
     /// （如按名字的表 `secrets.<名字>`）。
     Field(&'static [&'static str]),
@@ -56,7 +56,7 @@ const V0_17: SpecVersion = SpecVersion::new(0, 17);
 
 /// 0.6 以后才有的写法，以及从某一版起不再写的写法。新加清单字段或退役写法时在这里加一行，规范的
 /// “各版本新增的字段”同步加；漏改时 spec_floor_tests 里照规范手抄的期望清单测试会红。
-const TABLE: &[(SpecVersion, Added)] = &[
+pub(super) const TABLE: &[(SpecVersion, Added)] = &[
     (V0_7, Added::Field(&["webui", "cross_origin_isolated"])),
     (V0_7, Added::Field(&["webui", "oidc", "post_logout_paths"])),
     (V0_7, Added::Field(&["mcp", "headers"])),
@@ -435,7 +435,3 @@ fn scan_variables(
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
-
-#[cfg(test)]
-#[path = "spec_floor_tests.rs"]
-mod tests;

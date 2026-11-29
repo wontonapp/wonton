@@ -140,6 +140,8 @@ mod sharing;
 pub mod source_address;
 pub mod sources;
 pub mod spec_floor;
+#[cfg(test)]
+mod spec_floor_tests;
 pub mod staged;
 mod start;
 mod stop;
