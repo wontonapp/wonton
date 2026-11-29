@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::store::{StoreConfirmation, UpdatablePlugin};
 use super::{
     InstalledPlugins, OwnerSecretsView, PluginMediaGrant, PluginProblem, PluginTakeover,
-    PluginTask, StorageUsage, StoreListing,
+    PluginTask, StoreListing,
 };
 use crate::{CoreUpgradeViewModel, EgressViewModel, RegistryMirrorViewModel};
 
@@ -86,4 +86,12 @@ pub enum StoreLoadState {
     Failed {
         problem: PluginProblem,
     },
+}
+
+/// 家里服务器存数据的那块盘。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct StorageUsage {
+    pub total_bytes: u64,
+    pub free_bytes: u64,
 }

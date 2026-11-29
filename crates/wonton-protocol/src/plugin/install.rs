@@ -212,3 +212,65 @@ pub struct UpgradeRequest {
     #[serde(default)]
     pub connect_plugins: Vec<String>,
 }
+
+/// 一次安装或升级做到了哪一步，带这一步的进度。步骤由家里的服务器报，App 按 `stage` 挑文字。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct InstallProgress {
+    pub stage: InstallStage,
+    /// 这一步完成了多少，0 到 100；算不出来时为空，壳只显示阶段。
+    pub percent: Option<u8>,
+}
+
+/// 核心内存中的安装失败结果；错误类别与安装接口一致，不写入已安装记录。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct InstallFailure {
+    pub kind: String,
+    pub message: String,
+    pub stage: InstallStage,
+    /// 批量安装中真正失败的插件；本条目也可能只是被连带回滚。
+    pub failed_plugin_id: String,
+    /// 回滚没有完成的清理；为空表示本次回滚完成，不代表之前保留的数据被删除。
+    pub cleanup_errors: Vec<String>,
+    /// 核心仍保留了原始清单、确认的权限、设置和密钥，可以直接重装。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retryable: bool,
+}
+
+/// 安装或升级的阶段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[serde(rename_all = "snake_case")]
+pub enum InstallStage {
+    /// 拉镜像。
+    PullingImages,
+    /// 建网络和卷、准备数据目录、代 Bot 登录。
+    Preparing,
+    /// 启动容器。
+    Starting,
+    /// 容器起来了，等检查通过、Bot 上线。
+    WaitingForBot,
+    /// 比这个 App 新的核心给的阶段。
+    #[serde(other)]
+    Other,
+}
+
+/// 能升级到的版本。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct UpgradeOffer {
+    pub version: String,
+    /// 新版本的更新说明；作者没写时为空。
+    pub release_notes: Option<String>,
+    /// 新版本申请的权限和装着的不一样，升级时要重新确认全部权限。
+    pub permissions_changed: bool,
+}
+
+/// `POST /_wonton/api/plugins/preview` 和 `POST /_wonton/api/plugins/{id}/upgrade/preview` 的请求体（JSON）：按来源预览。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct InstallSource {
+    /// 商店给的来源，或者 `github:<owner>/<repo>`，可以带 `@<tag>` 或 `@<40 位提交号>`；不带时是最新的正式版本。
+    pub source: String,
+}

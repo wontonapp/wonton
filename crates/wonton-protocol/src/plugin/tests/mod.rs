@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::*;
 use crate::plugin::hint::{PluginHint, PluginHintCategory};
-use crate::{Action, LanPort, LanProtocol, TabLayout};
+use crate::{Action, CardLine, LanPort, LanProtocol, PluginTab, TabLayout};
 
 fn icon(hash: &str) -> PluginIcon {
     PluginIcon {

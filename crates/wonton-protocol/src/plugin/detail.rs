@@ -4,12 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use super::WidgetCapability;
 use super::{
-    ConsumerCapabilitySetting, InstalledPlugin, LanWebuiOffer, MissingCapability, PermissionLine,
-    PluginAuthor, PluginGrantedDevice, PluginIcon, PluginImage, PluginKind, PluginLimits,
-    PluginProblem, PluginRuntime, PluginScope, PluginTrust, RemoteMcpDetail, RequirementLine,
-    SecretInputState, SecurityTier, hint,
+    ConsumerCapabilitySetting, InstalledPlugin, MissingCapability, PermissionLine, PluginAuthor,
+    PluginGrantedDevice, PluginIcon, PluginImage, PluginKind, PluginLimits, PluginProblem,
+    PluginRuntime, PluginScope, PluginTrust, RemoteMcpDetail, RequirementLine, SecretInputState,
+    SecurityTier, hint,
 };
-use crate::{CardLine, PluginShares};
+use crate::{CardLine, LanPort, PluginShares};
 
 /// 插件的详情页：`GET /_wonton/api/store/plugin?source=…`（来源最新的版本）或
 /// `GET /_wonton/api/plugins/{id}`（装着的版本）。
@@ -164,4 +164,49 @@ pub enum PluginDetailOutcome {
     Detail { detail: PluginDetail },
     /// 插件已经卸掉，这一页没有东西可看了，壳关掉它。
     Close,
+}
+
+/// `PUT /_wonton/api/plugins/{id}/ask-every-update` 的请求体，响应是更新后的 [`PluginDetail`]。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct AskEveryUpdate {
+    pub enabled: bool,
+}
+
+/// 插件网页用摄像头和麦克风的记下的决定，按插件 ID 存在设备本机：
+/// 插件详情页一行开关，没问过（没有记录）不显示。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct PluginMediaGrant {
+    pub plugin_id: String,
+    /// `true` 是允许过；`false` 是拒绝过（只在询问弹窗里产生）。
+    pub allowed: bool,
+}
+
+/// 开关 `lan_webui`：网页的局域网端口默认不开，主人看过风险后可以打开（ADR-0023 的“网页的局域网端口”）。
+/// 改开关时核心重建开端口的容器，数据不动。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct LanWebuiOffer {
+    /// 要开关打开才开的端口。
+    pub ports: Vec<LanPort>,
+    /// 核心写的风险说明，放在开关旁边。
+    pub risk: String,
+    /// 开关现在的值：新装时是 `false`；升级时是装着的版本的值。
+    pub enabled: bool,
+    /// 第三方客户端的连接信息（清单写了 `lan.client`，开关开着时才有）。
+    #[serde(default)]
+    pub client: Option<LanClient>,
+    /// 连接信息取不到的原因。
+    #[serde(default)]
+    pub client_problem: Option<String>,
+}
+
+/// 第三方客户端（比如音乐播放器）在局域网上连这个插件用的地址和账号。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct LanClient {
+    pub addresses: Vec<String>,
+    pub username: String,
+    pub password: String,
 }
