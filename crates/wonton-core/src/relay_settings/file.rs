@@ -3,7 +3,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
-use super::{LoadError, OwnerFile, OwnerLayer};
+use super::owner::{OwnerFile, OwnerLayer};
+use super::settings::LoadError;
 
 /// 文件权限不对时给设置页的提示：文件里有令牌，别人不该读得到。
 ///

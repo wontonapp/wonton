@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use wonton_tunnel::relays::RelayTable;
 
-use super::{OwnerEntry, OwnerFile};
+use super::owner::{OwnerEntry, OwnerFile};
 
 /// 签名列表和签名的上限。几台中继的 JSON 远小于它，挡住异常上游撑爆内存。
 const MAX_BYTES: usize = 256 * 1024;
