@@ -176,7 +176,7 @@ impl PluginManager {
     }
 
     /// 主人能在这家提供方的页面上勾选接上的已装应用（ADR-0053 第 3 条）：`wants` 的能力这家能提供、
-    /// 是高权限、还没接到这家，而且使用方没有明确选过提供方；选过别的就按它选的那家，不列。
+    /// 是高权限、还没接到这家，而且使用方没明确选过别的提供方（明确选过这家的照列：连接丢了还能补）。
     pub(super) fn wanting_capability_consumers(
         &self,
         provider: &Manifest,
@@ -194,7 +194,9 @@ impl PluginManager {
                             && high(provider, c)
                             && state
                                 .selection(consumer.manifest.id.as_str(), None, c)
-                                .is_none()
+                                .is_none_or(|binding| {
+                                    binding.provider() == Some(provider.id.as_str())
+                                })
                             && super::connection(
                                 &state,
                                 &consumer.manifest.id,
