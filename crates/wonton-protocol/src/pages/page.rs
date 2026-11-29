@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::TabLayout;
 use crate::{PluginIcon, PluginImage};
 
 /// 一个页面，壳按它显示胶囊、状态页和网页容器。

@@ -2,7 +2,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::*;
-use crate::{Action, PageAction};
+use crate::{Action, PageAction, PluginIcon, PluginImage};
 
 fn page() -> TabRef {
     TabRef::Plugin {
