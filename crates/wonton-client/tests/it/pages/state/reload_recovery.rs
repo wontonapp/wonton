@@ -186,3 +186,59 @@ async fn page_problem_uses_the_tunnel_error_category_and_recovers() {
         .stop_answering_headered(Method::GET, BOT_PANEL_PINS_PATH);
     wait_pages(&rig, |view| view.problem.is_none()).await;
 }
+
+#[tokio::test]
+async fn corrupted_config_recovers_and_restart_starts_with_an_empty_stack() {
+    let mut rig = Rig::new().await;
+    let plugin_id = "app.persist";
+    let page_id = "home";
+    let plugin = web_plugin(
+        plugin_id,
+        PluginState::Running {
+            health: PluginHealth::Healthy,
+        },
+        vec![page(page_id)],
+    );
+    rig.core.set_lists(vec![vec![plugin]]);
+    rig.connected().await;
+    wait_pages(&rig, |_view| rig.app.plugins().installed.is_some()).await;
+    let page_tab = tab(plugin_id, Some(page_id));
+    wait_my_app(&rig, &page_tab).await;
+    open_ready(&rig, &page_tab, TabState::Ready).await;
+
+    // 打开着的页面是运行时状态：重启后栈是空的，我的应用还在。
+    rig.reopen();
+    let restarted = rig.app.pages();
+    assert!(restarted.stack.is_empty());
+    assert_eq!(restarted.tab, BarEntry::Agent);
+    assert_eq!(restarted.problem, None);
+
+    std::fs::write(rig.data_dir().join("layout.json"), b"not json").unwrap();
+    rig.reopen();
+    let broken = rig.app.pages();
+    assert!(broken.problem.is_some());
+    assert!(!broken.my_app_candidates.is_empty());
+
+    // 文件坏着时配置改动返回错误：失败即停，不装作成功，原因保持。
+    let rejected = rig.app.dispatch(Action::Pages {
+        action: wonton_protocol::PageAction::SetAutoAddApps { enabled: false },
+    });
+    assert!(matches!(rejected, Err(CoreError::Storage { .. })));
+    assert!(rig.app.pages().problem.is_some());
+
+    // 修好文件后，同一个改动成功：原因消失，改动落盘，重启后保持。
+    std::fs::write(
+        rig.data_dir().join("layout.json"),
+        b"{\"server_id\":null,\"my_apps\":[],\"auto_add\":true,\"my_apps_initialized\":true}",
+    )
+    .unwrap();
+    rig.app
+        .dispatch(Action::Pages {
+            action: wonton_protocol::PageAction::SetAutoAddApps { enabled: false },
+        })
+        .unwrap();
+    assert!(rig.app.pages().problem.is_none());
+    rig.reopen();
+    assert!(rig.app.pages().problem.is_none());
+    assert!(!rig.app.pages().auto_add);
+}
