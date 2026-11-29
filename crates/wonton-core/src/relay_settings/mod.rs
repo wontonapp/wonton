@@ -664,5 +664,4 @@ fn resolve(base: &RelayTable, owner: &OwnerLayer) -> RelayTable {
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
 mod tests;
