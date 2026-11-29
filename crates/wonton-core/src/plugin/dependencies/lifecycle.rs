@@ -178,33 +178,13 @@ impl PluginManager {
             .map(|bot| Ok((bot.clone(), self.dependency_vars(manifest, Some(bot))?)))
             .collect::<Result<BTreeMap<_, _>, InstallError>>()?;
         let mut failure: Option<InstallError> = None;
+        let checked = connect_plugins.contains(&manifest.id.to_string());
         for capability in declarations(manifest) {
-            let Some(provider) = chosen(&before, &providers, &manifest.id, capability, None) else {
-                continue;
-            };
-            let existing = connection(&before, &manifest.id, &provider.id, capability, None);
-            let approved = existing.is_some()
-                || (provider.id == installed.id
-                    && (!high(&provider.listed.manifest, capability)
-                        || connect_plugins.contains(&manifest.id.to_string())));
-            if !approved
-                || !matches!(
-                    provider.status,
-                    PluginStatus::Running | PluginStatus::Degraded { .. }
+            if let Some(error) = self
+                .recover_capability_connection(
+                    manifest, installed, &providers, &before, checked, force, capability, langs,
                 )
-                || !service(&provider.listed.manifest, capability)
-                    .is_some_and(|s| provider.serving.contains(&s.service))
-            {
-                continue;
-            }
-            if ((force && provider.id == installed.id)
-                || existing.is_none_or(|c| !c.ready || c.problem.is_some()))
-                && let Err(error) = self
-                    .connect_capability(&manifest.id, provider, capability, langs, None)
-                    .await
-                && (manifest.id != installed.id
-                    || manifest.requires.contains(capability)
-                    || matches!(error, InstallError::Storage(_)))
+                .await
             {
                 failure = Some(match failure {
                     Some(previous) => error.with_note(langs, &previous.to_string()),
@@ -236,6 +216,82 @@ impl PluginManager {
             (Some(error), Err(cleanup)) => Err(error.with_note(langs, &cleanup.to_string())),
             (Some(error), _) | (None, Err(error)) => Err(error),
             (None, Ok(())) => Ok(()),
+        }
+    }
+    /// 这一项能力要不要接、接哪家（ADR-0053 第 3 条）：主人勾了这家、使用方也没明确选过时钉到 `installed`。
+    /// 接不上时返回错误；要不要算失败由调用方按必需和存储错误判断。
+    #[allow(clippy::too_many_arguments)] // 都是恢复流程里的现成上下文，打包反而多一层。
+    async fn recover_capability_connection(
+        &self,
+        manifest: &Manifest,
+        installed: &Manifest,
+        providers: &[Provider],
+        before: &State,
+        checked: bool,
+        force: bool,
+        capability: &str,
+        langs: &Languages,
+    ) -> Option<InstallError> {
+        let chosen_provider = chosen(before, providers, &manifest.id, capability, None);
+        let pinned = checked
+            && before
+                .selection(manifest.id.as_str(), None, capability)
+                .is_none()
+            && service(installed, capability).is_some();
+        let provider = match (pinned, chosen_provider) {
+            (true, _) => providers
+                .iter()
+                .find(|provider| provider.id == installed.id)
+                .or(chosen_provider),
+            (false, chosen_provider) => chosen_provider,
+        };
+        let provider = provider?;
+        let pinned = pinned && provider.id == installed.id;
+        let existing = connection(before, &manifest.id, &provider.id, capability, None);
+        let approved = existing.is_some()
+            || (provider.id == installed.id
+                && (!high(&provider.listed.manifest, capability) || checked));
+        if !approved
+            || !matches!(
+                provider.status,
+                PluginStatus::Running | PluginStatus::Degraded { .. }
+            )
+            || !service(&provider.listed.manifest, capability)
+                .is_some_and(|s| provider.serving.contains(&s.service))
+            || !((force && provider.id == installed.id)
+                || existing.is_none_or(|c| !c.ready || c.problem.is_some()))
+        {
+            return None;
+        }
+        match self
+            .connect_capability(&manifest.id, provider, capability, langs, None)
+            .await
+        {
+            Ok(()) if pinned => {
+                // 记下选的是这家：之后路由和重建都按它走，不再回落到默认的别家。
+                self.dependencies
+                    .change(|state| {
+                        state.select(
+                            manifest.id.as_str(),
+                            None,
+                            capability,
+                            Some(installed.id.as_str()),
+                            None,
+                        );
+                    })
+                    .err()
+            }
+            Err(error)
+                if manifest.id != installed.id
+                    || manifest
+                        .requires
+                        .iter()
+                        .any(|required| required == capability)
+                    || matches!(error, InstallError::Storage(_)) =>
+            {
+                Some(error)
+            }
+            _ => None,
         }
     }
 
