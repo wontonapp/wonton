@@ -20,6 +20,7 @@ use crate::scope::reuse;
 
 use super::Network;
 use super::background;
+#[cfg(feature = "test-hooks")]
 use super::bind;
 use super::connection::Tracker;
 use super::establish;

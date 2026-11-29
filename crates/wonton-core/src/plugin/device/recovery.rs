@@ -18,7 +18,9 @@ use super::super::names::LABEL_PLUGIN;
 use super::super::package::PluginPackage;
 use super::super::render::{Deployment, InstallContext, render, start_order};
 use super::super::store::InstalledRecord;
-use super::{DeviceGrant, grant, selection_from_record};
+use super::grant::grant;
+use super::model::DeviceGrant;
+use super::select::selection_from_record;
 use crate::l10n::{list, text};
 
 impl PluginManager {

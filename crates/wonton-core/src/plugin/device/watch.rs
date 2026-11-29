@@ -75,7 +75,7 @@ impl PluginManager {
             for devices in by_service.values() {
                 if devices
                     .iter()
-                    .all(|device| super::present(self.host.dev.as_deref(), &device.source))
+                    .all(|device| super::record::present(self.host.dev.as_deref(), &device.source))
                 {
                     self.restore_devices(&record.id, devices, &langs).await;
                 } else {
@@ -111,7 +111,7 @@ impl PluginManager {
     ) {
         let names: Vec<&str> = serial
             .iter()
-            .filter(|device| !super::present(self.host.dev.as_deref(), &device.source))
+            .filter(|device| !super::record::present(self.host.dev.as_deref(), &device.source))
             .filter_map(|device| device.source.rsplit('/').next())
             .collect();
         if names.is_empty() {
