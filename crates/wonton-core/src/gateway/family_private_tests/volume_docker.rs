@@ -2,15 +2,32 @@
 //! 还是原来的卷、原来的内容，和主人默认 Bot 的卷分开；收紧之后到重新授权之前，私人空间一直写不进去。
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+use std::time::Duration;
 
 use bollard::models::ContainerConfig;
 use bollard::query_parameters::{CommitContainerOptionsBuilder, RemoveImageOptionsBuilder};
 use futures_util::FutureExt;
+use hyper::{Method, StatusCode};
+use serde_json::{Value, json};
+use wonton_protocol::{BotRef, MEMBER_SYNC_PATH};
 
-use super::*;
+use super::common::*;
+use crate::gateway::Gateway;
+use crate::gateway::fakes::loopback_tunnel;
+use crate::gateway::tests::Reply;
+use crate::http::HttpClient;
+use crate::matrix::{Matrix, fake};
+use crate::members::Members;
+use crate::plugin::PluginId;
+use crate::plugin::docker::Engine;
+use crate::plugin::languages::Languages;
 use crate::plugin::names::Instance;
 use crate::test_docker::Names;
+use crate::tunnel::Tunnel;
 
 const BUSYBOX: &str = "public.ecr.aws/docker/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec";
 const SLUG: &str = "app-echo";
