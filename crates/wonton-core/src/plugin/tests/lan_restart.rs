@@ -1,5 +1,5 @@
 //! 核心重启后只起来一部分服务时的局域网端口：插件交回巡检，不卡在局域网异常上。地址变了时的端口搬移由
-//! 核对的重建做（见 tests/lan.rs 的 `a_core_restarted_after_a_dhcp_change_moves_the_ports`）。
+//! 核对的重建做（见 tests/lan/degrade.rs 的 `a_core_restarted_after_a_dhcp_change_moves_the_ports`）。
 
 use std::sync::{Arc, Mutex};
 
