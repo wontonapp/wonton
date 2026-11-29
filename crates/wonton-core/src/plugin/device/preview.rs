@@ -3,9 +3,11 @@
 use wonton_protocol::{BlockedCategory, PluginDevice, PluginDeviceKind};
 
 use super::super::languages::Languages;
+use super::super::manifest::DeviceClass;
 use super::super::manifest::ManifestDevices;
 use super::super::manifest::Permission;
-use super::{DeviceClass, DeviceGrant, Listing, disk_id, disk_target};
+use super::grant::{disk_id, disk_target};
+use super::model::{DeviceGrant, Listing};
 use crate::l10n::{list, text};
 
 /// 预览里的设备项：串口的每个位置 × 每个可选设备，硬盘一盘一项。`chosen` 由主人改。

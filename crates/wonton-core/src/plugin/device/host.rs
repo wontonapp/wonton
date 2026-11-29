@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use super::super::gpu::HostPaths;
 use super::super::languages::Languages;
-use super::{Candidate, Listing};
+use super::super::manifest::DeviceClass;
+use super::model::{Candidate, Listing};
 use crate::l10n::text;
 
 pub struct HostDevices {
@@ -63,7 +64,7 @@ impl HostDevices {
             let node = link_name(&path)?;
             let gid = gid(&path).map_err(|e| unreadable(&path, &e, langs))?;
             items.push(Candidate {
-                class: super::DeviceClass::Serial,
+                class: DeviceClass::Serial,
                 host_path: host_path(dev, &path),
                 name: format!("{name}（{node}）"),
                 node,
@@ -103,7 +104,7 @@ impl HostDevices {
         for (node, (_, path)) in by_node {
             let gid = gid(&path).map_err(|e| unreadable(&path, &e, langs))?;
             items.push(Candidate {
-                class: super::DeviceClass::Disk,
+                class: DeviceClass::Disk,
                 host_path: host_path(dev, &path),
                 name: self.disk_label(&node)?,
                 system: self.is_system_disk(&node, &mounted)?,

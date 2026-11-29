@@ -7,7 +7,7 @@ use wonton_protocol::{PluginDeviceKind, PluginGrantedDevice};
 
 use super::super::manifest::{DeviceClass, Manifest, Permission};
 use super::super::store::{InstalledDevice, InstalledRecord};
-use super::{present, record_name};
+use super::record::{present, record_name};
 
 const USB_BUS: &str = "/dev/bus/usb";
 
