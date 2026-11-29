@@ -1,0 +1,204 @@
+//! `wonton-core updater <安装目录> <数据目录>`：真正动手升级的一次性容器（ADR-0025）。镜像就是发起升级的那个核心的
+//! 镜像：回滚的逻辑来自已知能用的旧版本。
+//!
+//! 每进入一个阶段先写状态文件，阶段都能重做：宿主重启、升级器崩溃后 Docker 把它拉起来，它按状态文件接着做。
+
+use std::time::Duration;
+
+use anyhow::Context;
+use wonton_l10n::Arg;
+use wonton_protocol::{
+    CoreUpgradeFailure as Failure, CoreUpgradePhase as Phase, CoreUpgradeProblem,
+};
+
+mod backing_up;
+mod cleanup;
+mod fail;
+mod observe;
+mod pull;
+mod rollback;
+mod start;
+mod switch;
+
+use self::fail::{Halt, halt};
+use super::host::{Host, Mount, OneShot, ServiceContainer};
+use super::state::{self, Layout, MAX_UPDATER_STARTS, OBSERVE, Outcome, UpgradeState, problem};
+use super::{PROJECT, UPDATER_CONTAINER, backup};
+use crate::l10n;
+use crate::plugin::languages::Languages;
+
+/// 拉镜像、观察时多久看一次。
+pub(super) const POLL: Duration = Duration::from_secs(5);
+/// 一次 `up` 最多等这么久。
+pub(super) const UP_WAIT: u64 = 600;
+/// 跑 `init`、`compose-images` 这种一下就结束的命令的时限。
+pub(super) const QUICK_JOB: Duration = Duration::from_secs(5 * 60);
+/// 备份的余量，和文件服务一样（ADR-0020）。
+pub(super) const SPACE_MARGIN_PERCENT: u64 = 5;
+
+/// 升级器的入口。`observe` 是观察多久，正式运行是 [`OBSERVE`]。文字按主人的语言写：App 的管理请求会把它存下来
+/// （ADR-0043），升级器进程没有插件管理器，进来时已经读好。
+pub async fn run(
+    host: &dyn Host,
+    layout: Layout,
+    langs: Languages,
+    observe: Duration,
+) -> anyhow::Result<()> {
+    let state = state::load(&layout.state_path(), &langs)?;
+    if let Some(mut state) = state.filter(|s| !s.is_ended()) {
+        state.updater_starts += 1;
+        state::save(&layout.state_path(), &state, &langs)?;
+        let mut updater = Updater {
+            host,
+            layout,
+            langs,
+            observe,
+            state,
+            resumed: true,
+        };
+        updater.drive().await?;
+    }
+    // 先写结果，再改重启策略，再退出：核心看到升级器不在了时，结果已经写下了。
+    host.disable_restart(UPDATER_CONTAINER)
+        .await
+        .context("把升级器的重启策略改成 no")?;
+    Ok(())
+}
+
+/// 正式运行时观察多久。
+pub const fn observe_period() -> Duration {
+    OBSERVE
+}
+
+struct Updater<'a> {
+    host: &'a dyn Host,
+    layout: Layout,
+    langs: Languages,
+    observe: Duration,
+    state: UpgradeState,
+    /// 这个阶段是升级器重启后接着做的，不是刚从上一个阶段走过来的。
+    resumed: bool,
+}
+
+impl Updater<'_> {
+    /// 这个进程写进状态文件的文字（App 的详情里显示）按主人的语言写（ADR-0043）。
+    fn msg(&self, id: &str, args: &[(&str, Arg<'_>)]) -> String {
+        l10n::text(&self.langs, id, args)
+    }
+
+    async fn drive(&mut self) -> anyhow::Result<()> {
+        if self.state.updater_starts > MAX_UPDATER_STARTS {
+            let crashed = problem(
+                Failure::UpdaterFailed,
+                self.msg("upgrade-updater-crashed", &[]),
+            );
+            self.handle(crashed).await?;
+        }
+        while !self.state.is_ended() {
+            let step = match self.state.phase {
+                Phase::Pulling => self.pulling().await,
+                Phase::BackingUp => self.backing_up().await,
+                Phase::Switching => self.switching().await,
+                Phase::Starting => self.starting().await,
+                Phase::Observing => self.observing().await,
+                Phase::RollingBack => self.rolling_back().await,
+                Phase::Other => Err(halt(
+                    Failure::Protocol,
+                    self.msg("upgrade-phase-unreadable", &[]),
+                )),
+            };
+            self.resumed = false;
+            match step {
+                Ok(()) => {}
+                Err(Halt::Problem(p)) => self.handle(p).await?,
+                Err(Halt::Canceled) => self.finish(Outcome::Canceled, None)?,
+                Err(Halt::Fatal(e)) => return Err(e),
+            }
+        }
+        if self.state.result == Some(Outcome::Completed) {
+            self.clean_up_after_completed().await;
+        }
+        Ok(())
+    }
+
+    fn enter(&mut self, phase: Phase) -> anyhow::Result<()> {
+        self.state.enter(phase, self.host.now());
+        self.save()
+    }
+
+    fn save(&self) -> anyhow::Result<()> {
+        state::save(&self.layout.state_path(), &self.state, &self.langs)
+    }
+
+    fn finish(
+        &mut self,
+        outcome: Outcome,
+        failure: Option<CoreUpgradeProblem>,
+    ) -> anyhow::Result<()> {
+        if outcome.keeps_backup()
+            && let Some(dir) = &self.state.backup_dir
+            && dir.exists()
+        {
+            backup::mark_keep(dir)?;
+        }
+        if failure.is_some() {
+            self.state.problem = failure;
+        }
+        self.state.result = Some(outcome);
+        tracing::info!(?outcome, problem = ?self.state.problem, "升级结束");
+        self.save()
+    }
+
+    fn canceled(&self) -> bool {
+        self.layout.cancel_path(&self.state.id).exists()
+    }
+
+    fn check_canceled(&self) -> Result<(), Halt> {
+        if self.canceled() {
+            return Err(Halt::Canceled);
+        }
+        Ok(())
+    }
+
+    async fn run_once(
+        &self,
+        name: &str,
+        image: &str,
+        cmd: &[&str],
+        mounts: Vec<Mount>,
+    ) -> Result<super::host::OneShotOutput, Halt> {
+        let job = OneShot {
+            name: name.to_owned(),
+            image: image.to_owned(),
+            entrypoint: None,
+            cmd: cmd.iter().map(|c| (*c).to_owned()).collect(),
+            mounts,
+            timeout: QUICK_JOB,
+        };
+        self.host.run_once(&job).await.map_err(|e| {
+            halt(
+                Failure::Upstream,
+                self.msg(
+                    "upgrade-run-in-image-failed",
+                    &[
+                        ("image", image.into()),
+                        ("cmd", format!("{cmd:?}").into()),
+                        ("error", e.to_string().into()),
+                    ],
+                ),
+            )
+        })
+    }
+
+    async fn containers(&self) -> Result<Vec<ServiceContainer>, Halt> {
+        self.host.project_containers(PROJECT).await.map_err(|e| {
+            halt(
+                Failure::Upstream,
+                self.msg(
+                    "upgrade-containers-failed",
+                    &[("error", e.to_string().into())],
+                ),
+            )
+        })
+    }
+}
