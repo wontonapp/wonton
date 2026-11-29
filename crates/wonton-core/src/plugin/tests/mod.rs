@@ -5,7 +5,7 @@ use bollard::models::{MountType, RestartPolicyNameEnum};
 use super::compose::DependCondition;
 pub(super) use super::docker;
 use super::hostdir::Owner;
-use super::manifest::{Permission, Sso};
+use super::manifest::{Permission, PluginId, Sso};
 use super::package::{PackageError, PluginPackage};
 use super::render::{RenderError, dry_run};
 
