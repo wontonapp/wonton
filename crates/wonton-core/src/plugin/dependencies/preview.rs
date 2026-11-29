@@ -175,13 +175,15 @@ impl PluginManager {
         Ok(preview)
     }
 
+    /// 主人能在这家提供方的页面上勾选接上的已装应用（ADR-0053 第 3 条）：`wants` 的能力这家能提供、
+    /// 是高权限、而且使用方没明确选过别的提供方。明确选过这家的也列：连接行不在、没就绪或带着 problem
+    /// 时都能在这里补；已经连上的不列，改动走详情页。
     pub(super) fn wanting_capability_consumers(
         &self,
         provider: &Manifest,
         langs: &Languages,
     ) -> Result<Vec<CapabilityProviderRef>, InstallError> {
         let state = self.dependencies.load()?;
-        let providers = self.capability_providers();
         Ok(self
             .capability_consumers()
             .iter()
@@ -191,8 +193,11 @@ impl PluginManager {
                         generic(c)
                             && service(provider, c).is_some()
                             && high(provider, c)
-                            && chosen(&state, &providers, &consumer.manifest.id, c, None)
-                                .is_none_or(|p| p.id == provider.id)
+                            && state
+                                .selection(consumer.manifest.id.as_str(), None, c)
+                                .is_none_or(|binding| {
+                                    binding.provider() == Some(provider.id.as_str())
+                                })
                             && super::connection(
                                 &state,
                                 &consumer.manifest.id,
@@ -200,7 +205,9 @@ impl PluginManager {
                                 c,
                                 None,
                             )
-                            .is_none()
+                            .is_none_or(|connection| {
+                                !connection.ready || connection.problem.is_some()
+                            })
                     })
             })
             .map(|consumer| CapabilityProviderRef {

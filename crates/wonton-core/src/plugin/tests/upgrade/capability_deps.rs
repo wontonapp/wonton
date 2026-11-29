@@ -241,6 +241,339 @@ async fn provider_upgrade_reuses_a_previously_confirmed_high_privilege_connectio
     );
 }
 
+/// 提供方带高权限的 `x-acme.agent`（高权限看提供方的权限）；`declares` 为假时这个版本还没有这项能力。
+fn agent_provider(version: &str, declares: bool) -> String {
+    provider(version, declares)
+        .replace("x-acme.search:", "x-acme.agent:")
+        .replace("  permissions: []", "  permissions: [docker.socket]")
+        .replace(
+            "    volumes: ['data:/data']",
+            "    volumes: ['data:/data', '/var/run/docker.sock:/var/run/docker.sock']",
+        )
+}
+
+fn wants_agent() -> String {
+    consumer("  wants: [x-acme.agent]\n")
+        .replace("WONTON_X_ACME_SEARCH_URL", "WONTON_X_ACME_AGENT_URL")
+}
+
+/// 升级预览列出想用它的已装应用，并说明这个路径收勾选（ADR-0053 第 3 条）。
+#[tokio::test]
+async fn a_provider_upgrade_preview_lists_wanting_apps_and_accepts_checks() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    release(&github, &agent_provider("1.0.0", false));
+    install(&m, SOURCE).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    assert!(preview.upgrade_connects);
+    let wanting: Vec<&str> = preview
+        .wanting_plugins
+        .iter()
+        .map(|plugin| plugin.id.as_str())
+        .collect();
+    assert_eq!(wanting, [consumer_id().to_string()]);
+}
+
+/// 勾了想用它的应用：升级完就连上，不用回详情节再点一次。没勾的不连。
+#[tokio::test]
+async fn checked_wanting_apps_connect_after_the_provider_upgrade() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    release(&github, &agent_provider("1.0.0", false));
+    install(&m, SOURCE).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    // 旧版本还没有这项能力：找不到提供方。
+    assert!(
+        m.capability_route(&consumer_id(), "x-acme.agent", &zh(), None)
+            .await
+            .is_err()
+    );
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    let grant = preview
+        .permissions
+        .iter()
+        .filter(|permission| !permission.optional)
+        .map(|permission| permission.permission.clone())
+        .collect();
+    let request = UpgradeRequest {
+        devices: Vec::new(),
+        source: None,
+        digest: preview.digest,
+        grant,
+        enabled_permissions: Vec::new(),
+        secrets: Default::default(),
+        settings: Default::default(),
+        lan_webui: false,
+        connect_plugins: vec![consumer_id().to_string()],
+    };
+    m.upgrade_source(&id(), &request, &super::super::langs())
+        .await
+        .unwrap();
+    assert_eq!(version(&m), "1.1.0");
+    assert_eq!(
+        m.capability_route(&consumer_id(), "x-acme.agent", &zh(), None)
+            .await
+            .unwrap()
+            .provider,
+        id()
+    );
+}
+
+/// 同一能力有另一家默认提供方、使用方没明确选过：勾了这家就把连接和选择落到这家，不回落到默认那家。
+#[tokio::test]
+async fn a_checked_provider_wins_over_another_default_provider() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    // 别家提供方先装，成了默认；hello 这个版本还没有这项能力。
+    let alternative = agent_provider("1.0.0", true).replace("id: app.hello", "id: app.alternative");
+    m.install(
+        &alternative,
+        &permissions(&alternative),
+        super::super::langs(),
+    )
+    .await
+    .unwrap();
+    release(&github, &agent_provider("1.0.0", false));
+    install(&m, SOURCE).await;
+    assert!(matches!(
+        m.capability_route(&consumer_id(), "x-acme.agent", &zh(), None)
+            .await,
+        Err(CapabilityAccessError::Denied)
+    ));
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    let checked: Vec<&str> = preview
+        .wanting_plugins
+        .iter()
+        .map(|plugin| plugin.id.as_str())
+        .collect();
+    assert_eq!(checked, [consumer_id().to_string()]);
+    let grant = preview
+        .permissions
+        .iter()
+        .filter(|permission| !permission.optional)
+        .map(|permission| permission.permission.clone())
+        .collect();
+    let request = UpgradeRequest {
+        devices: Vec::new(),
+        source: None,
+        digest: preview.digest,
+        grant,
+        enabled_permissions: Vec::new(),
+        secrets: Default::default(),
+        settings: Default::default(),
+        lan_webui: false,
+        connect_plugins: vec![consumer_id().to_string()],
+    };
+    m.upgrade_source(&id(), &request, &super::super::langs())
+        .await
+        .unwrap();
+    assert_eq!(
+        m.capability_route(&consumer_id(), "x-acme.agent", &zh(), None)
+            .await
+            .unwrap()
+            .provider,
+        id()
+    );
+}
+
+/// 默认是别家、主人明确把使用方选到 hello：hello 的连接行不在或带着 problem 时，它的升级页仍列这个使用方。
+async fn hello_explicitly_selected() -> (
+    FakeGitHub,
+    FakeDocker,
+    Arc<PluginManager>,
+    tempfile::TempDir,
+) {
+    let (github, docker, m, dir) = with_github(false).await;
+    let alternative = agent_provider("1.0.0", true).replace("id: app.hello", "id: app.alternative");
+    m.install(
+        &alternative,
+        &permissions(&alternative),
+        super::super::langs(),
+    )
+    .await
+    .unwrap();
+    release(&github, &agent_provider("1.0.0", true));
+    install(&m, SOURCE).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    m.set_consumer_capability(
+        &consumer_id(),
+        wonton_protocol::ConsumerCapabilityChoice {
+            capability: "x-acme.agent".into(),
+            provider: Some(id().to_string()),
+        },
+        &zh(),
+    )
+    .await
+    .unwrap();
+    let consumer = consumer_id().to_string();
+    assert_eq!(
+        m.selected_provider_for_test(&consumer, "x-acme.agent"),
+        Some(id().to_string())
+    );
+    (github, docker, m, dir)
+}
+
+/// 明确选过这家、连接行却根本没写进去（目标 Bot 不可用或手改记录）：页面仍列出来，能补。
+#[tokio::test]
+async fn a_provider_explicitly_selected_without_a_connection_is_still_offered() {
+    let (github, _docker, m, _dir) = hello_explicitly_selected().await;
+    let consumer = consumer_id().to_string();
+    m.forget_connection_for_test(&consumer);
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    assert!(
+        preview
+            .wanting_plugins
+            .iter()
+            .any(|plugin| plugin.id == consumer)
+    );
+}
+
+/// 明确选过这家、连接行还在但带着 problem（提供方停着、重选那次失败）：也列，能在升级页重试；
+/// 这种行 `ready` 是 true，只靠 `problem` 认出来。
+#[tokio::test]
+async fn a_provider_explicitly_selected_with_a_broken_connection_is_still_offered() {
+    let (github, _docker, m, _dir) = hello_explicitly_selected().await;
+    let consumer = consumer_id().to_string();
+    m.mark_connection_broken_for_test(&consumer, &id().to_string(), "x-acme.agent");
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    assert!(
+        preview
+            .wanting_plugins
+            .iter()
+            .any(|plugin| plugin.id == consumer)
+    );
+}
+
+/// 明确选过别家：这家再提供也不列，免得把已经指向别家的应用误接过来。
+#[tokio::test]
+async fn a_provider_explicitly_passed_over_is_not_offered() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    release(&github, &agent_provider("1.0.0", true));
+    install(&m, SOURCE).await;
+    let alternative = agent_provider("1.0.0", true).replace("id: app.hello", "id: app.alternative");
+    m.install(
+        &alternative,
+        &permissions(&alternative),
+        super::super::langs(),
+    )
+    .await
+    .unwrap();
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    m.set_consumer_capability(
+        &consumer_id(),
+        wonton_protocol::ConsumerCapabilityChoice {
+            capability: "x-acme.agent".into(),
+            provider: Some("app.alternative".into()),
+        },
+        &zh(),
+    )
+    .await
+    .unwrap();
+    let consumer = consumer_id().to_string();
+    assert_eq!(
+        m.selected_provider_for_test(&consumer, "x-acme.agent"),
+        Some("app.alternative".to_string())
+    );
+    m.forget_connection_for_test(&consumer);
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    assert!(
+        !preview
+            .wanting_plugins
+            .iter()
+            .any(|plugin| plugin.id == consumer)
+    );
+}
+
+#[tokio::test]
+async fn unchecked_wanting_apps_stay_unconnected_after_the_provider_upgrade() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    release(&github, &agent_provider("1.0.0", false));
+    install(&m, SOURCE).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    release(&github, &agent_provider("1.1.0", true));
+    upgrade(&m).await.unwrap();
+    assert_eq!(version(&m), "1.1.0");
+    assert!(matches!(
+        m.capability_route(&consumer_id(), "x-acme.agent", &zh(), None)
+            .await,
+        Err(CapabilityAccessError::Denied)
+    ));
+}
+
+/// 勾了预览里没列的应用（或者重复）：拒绝，不装着连接。
+#[tokio::test]
+async fn unknown_checked_apps_are_refused() {
+    let (github, _docker, m, _dir) = with_github(false).await;
+    release(&github, &agent_provider("1.0.0", false));
+    install(&m, SOURCE).await;
+    m.install(&wants_agent(), &[], super::super::langs())
+        .await
+        .unwrap();
+    release(&github, &agent_provider("1.1.0", true));
+    let preview = m
+        .preview_upgrade(&id(), UpgradeTo::Offered, None, &zh())
+        .await
+        .unwrap();
+    let grant = preview
+        .permissions
+        .iter()
+        .filter(|permission| !permission.optional)
+        .map(|permission| permission.permission.clone())
+        .collect();
+    let request = UpgradeRequest {
+        devices: Vec::new(),
+        source: None,
+        digest: preview.digest,
+        grant,
+        enabled_permissions: Vec::new(),
+        secrets: Default::default(),
+        settings: Default::default(),
+        lan_webui: false,
+        connect_plugins: vec![consumer_id().to_string(), consumer_id().to_string()],
+    };
+    let error = m
+        .upgrade_source(&id(), &request, &super::super::langs())
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), "invalid_input");
+    assert_eq!(version(&m), "1.0.0");
+}
+
 fn credential_provider(capabilities: &[&str]) -> String {
     let declarations: String = capabilities.iter().map(|capability| {
         format!("    {capability}:\n      service: api\n      port: 8080\n      credentials:\n        issue: [credentials, issue, '{{name}}']\n        revoke: [credentials, revoke, '{{name}}']\n")

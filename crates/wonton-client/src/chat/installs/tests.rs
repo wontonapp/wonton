@@ -100,6 +100,7 @@ fn preview(id: &str, has_bot: bool) -> InstallPreview {
         missing_wants: Vec::new(),
         wanting_plugins: Vec::new(),
         connected_plugins: Vec::new(),
+        upgrade_connects: false,
         upgrade_from: None,
         release_notes: None,
         blocked: None,
