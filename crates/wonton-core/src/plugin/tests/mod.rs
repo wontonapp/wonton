@@ -7,6 +7,7 @@ pub(super) use super::docker;
 use super::languages;
 use super::manifest::{Permission, PluginId};
 use super::package::{PackageError, PluginPackage};
+pub(super) use super::render;
 use super::render::{RenderError, dry_run};
 
 mod agent_models;
