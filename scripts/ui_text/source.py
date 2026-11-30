@@ -71,7 +71,11 @@ def source_lang(path: str) -> Optional[str]:
             return None
         return "kotlin"
     if CHECK_RUST and path.startswith(RUST_PREFIXES) and path.endswith(".rs"):
-        if name == "tests.rs" or name.endswith("_tests.rs") or "tests" in parts[:-1]:
+        if (
+            name == "tests.rs"
+            or name.endswith("_tests.rs")
+            or any(part == "tests" or part.endswith("_tests") for part in parts[:-1])
+        ):
             return None
         return "rust"
     return None
