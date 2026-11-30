@@ -2,7 +2,7 @@
 //! 面板的动作在 [`panel`](super::panel)。
 use super::*;
 
-use wonton_protocol::{MAX_BAR_ITEMS, TabLayout};
+use wonton_protocol::{MAX_BAR_ITEMS, PageAction, TabLayout};
 
 impl PagesLink {
     /// 打开一个页面：已经在栈里的挪到栈顶，其余压栈。根页（所有会话、收件箱）也走这里。
@@ -370,6 +370,48 @@ fn openable_tab(app: &MyAppRef, plugins: &PluginsViewModel) -> Result<TabRef, Co
                 plugin_id: plugin_id.clone(),
                 page,
             })
+        }
+    }
+}
+
+impl PagesLink {
+    /// 页面栈和插件页面自己的操作。
+    pub(crate) fn dispatch(&self, action: PageAction) -> Result<(), CoreError> {
+        match action {
+            PageAction::OpenPage { tab } => self.open_page(tab),
+            PageAction::ClosePage => self.close_page(),
+            PageAction::AddMyApp { app, title, index } => self.add_my_app(app, title, index),
+            PageAction::RemoveMyApp { app } => self.remove_my_app(&app),
+            PageAction::MoveMyApp { app, index } => self.move_my_app(&app, index),
+            PageAction::SetAutoAddApps { enabled } => self.set_auto_add(enabled),
+            PageAction::SetBotPinConsent {
+                plugin_id,
+                bot,
+                allowed,
+            } => self.set_bot_consent(plugin_id, bot, allowed),
+            PageAction::AddMyAppUrl { url, title } => self.add_my_app_url(&url, title),
+            PageAction::RetryMyAppSync => {
+                let weak = lock(&self.weak).clone();
+                if let Some(link) = weak.upgrade() {
+                    link.restart_sync();
+                }
+                Ok(())
+            }
+            PageAction::ReloadTab { page } => self.reload(page),
+            PageAction::TabLoadFailed { page, status } => self.load_failed(page, status),
+            PageAction::TabLoadSucceeded { page } => self.load_succeeded(page),
+            PageAction::AddPanelPage { scope, tab } => self.add_panel_page(scope, tab, None),
+            PageAction::RemovePanelPage { scope, tab } => self.remove_panel_page(scope, tab),
+            PageAction::MovePanelPage { scope, tab, index } => {
+                self.move_panel_page(scope, tab, index)
+            }
+            PageAction::SelectPanelPage { scope, tab } => self.select_panel_page(scope, tab),
+            PageAction::PinCurrentPage { url, title, to } => self.pin_current_page(&url, title, to),
+            PageAction::DismissUninstalledTabs => self.dismiss_uninstalled(),
+            PageAction::SelectBarItem { entry } => self.select_bar_item(entry),
+            PageAction::AddBarItem { entry } => self.add_bar_item(entry),
+            PageAction::RemoveBarItem { entry } => self.remove_bar_item(&entry),
+            PageAction::MoveBarItem { from, to } => self.move_bar_item(from, to),
         }
     }
 }

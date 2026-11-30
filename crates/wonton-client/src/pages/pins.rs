@@ -15,6 +15,16 @@ use wonton_tunnel::{CATEGORY_HEADER, ERROR_HEADER};
 
 use super::*;
 
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum PinAction {
+    Remove(String),
+    Consent {
+        plugin_id: String,
+        bot: String,
+        allowed: bool,
+    },
+}
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(serde::Deserialize)]
@@ -281,5 +291,52 @@ impl PagesLink {
         if changed {
             self.recompute();
         }
+    }
+}
+
+impl PagesLink {
+    /// 收回或给回一个 Bot 往主面板上钉页的同意：写服务器，成了才更新本机。
+    pub(super) fn set_bot_consent(
+        &self,
+        plugin_id: String,
+        bot: String,
+        allowed: bool,
+    ) -> Result<(), CoreError> {
+        let weak = lock(&self.weak).clone();
+        self.runtime.spawn(async move {
+            let Some(link) = weak.upgrade() else { return };
+            match link.put_bot_consent(&plugin_id, &bot, allowed).await {
+                Ok(()) => {
+                    let mut state = lock(&link.state);
+                    if matches!(
+                        state.action_problem.as_ref().map(|(action, _)| action),
+                        Some(PinAction::Consent {
+                            plugin_id: current_plugin,
+                            bot: current_bot,
+                            ..
+                        }) if current_plugin == &plugin_id && current_bot == &bot
+                    ) {
+                        state.action_problem = None;
+                    }
+                    drop(state);
+                    link.recompute();
+                }
+                Err(problem) => {
+                    link.runtime_change(|state, _| {
+                        state.action_problem = Some((
+                            PinAction::Consent {
+                                plugin_id,
+                                bot,
+                                allowed,
+                            },
+                            problem,
+                        ));
+                        Ok(())
+                    })
+                    .ok();
+                }
+            }
+        });
+        Ok(())
     }
 }

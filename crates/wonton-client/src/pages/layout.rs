@@ -3,7 +3,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use wonton_protocol::{
     BarEntry, BarProblem, CoreError, LayoutSettings, MAX_BAR_ITEMS, MAX_PANEL_PAGES, MyAppEntry,
-    MyAppRef, PagesFailure, PanelEntry, TabIcon, TabLayout, TabRef, check_bar, default_bar,
+    MyAppRef, PagesFailure, PagesProblem, PanelEntry, TabIcon, TabLayout, TabRef, check_bar,
+    default_bar,
 };
 
 use super::{entry_plugin_id, invalid};
@@ -34,6 +35,13 @@ pub(super) struct LayoutFile {
 pub(super) struct LayoutReadError {
     pub(super) reason: PagesFailure,
     pub(super) message: String,
+}
+
+pub(super) fn file_problem(error: LayoutReadError) -> PagesProblem {
+    PagesProblem {
+        reason: Some(error.reason),
+        message: error.message,
+    }
 }
 
 impl LayoutFile {

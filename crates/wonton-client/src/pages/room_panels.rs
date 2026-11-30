@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// 打开的房间的面板，合成给壳的：时间线订阅的每一批都带上（ADR-0052）。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RoomPanelView {
+    pub(crate) room_id: OwnedRoomId,
+    pub(crate) panel: Vec<PanelItem>,
+    pub(crate) selected: Option<TabRef>,
+    /// 房间顶栏的 widget 入口（ADR-0096）。
+    pub(crate) widgets: Vec<wonton_protocol::RoomWidget>,
+}
+
 #[derive(Clone)]
 pub(super) struct RoomPanelState {
     pub(super) panel: RoomPanel,
