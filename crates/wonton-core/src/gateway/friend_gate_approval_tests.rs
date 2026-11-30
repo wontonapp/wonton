@@ -6,9 +6,8 @@ use hyper::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::{
-    KID_TOKEN, LOCAL, MATRIX_HOST, OTHER, REMOTE, Rig, create_room, deny_role, start, start_with,
-};
+use super::common::*;
+use super::denying::{create_room, deny_role};
 
 /// 起一个挂住的邀请，返回它的响应任务。
 fn invite(
@@ -47,6 +46,40 @@ async fn settle(waited: tokio::task::JoinHandle<(StatusCode, Value)>) -> (Status
         .await
         .expect("管理员答完邀请请求要返回")
         .unwrap()
+}
+
+impl Rig {
+    /// 成员账号数据里的邀请过滤。
+    pub(super) fn filter(&self, user: &str) -> Option<Value> {
+        self.fake
+            .state()
+            .account_data
+            .get(&(
+                user.to_owned(),
+                wonton_protocol::INVITE_FILTER_EVENT.to_owned(),
+            ))
+            .cloned()
+    }
+
+    /// 账号数据里没有放过的人。
+    pub(super) fn no_allowance(&self, user: &str) -> bool {
+        let filter = self.filter(user);
+        filter
+            .as_ref()
+            .and_then(|filter| filter["allowed_users"].as_array())
+            .is_none_or(|list| list.is_empty())
+    }
+
+    /// 往成员账号数据里塞已有的过滤内容（模拟他自己客户端写过的屏蔽）。
+    pub(super) fn set_filter(&self, user: &str, content: Value) {
+        self.fake.state().account_data.insert(
+            (
+                user.to_owned(),
+                wonton_protocol::INVITE_FILTER_EVENT.to_owned(),
+            ),
+            content,
+        );
+    }
 }
 
 #[tokio::test]

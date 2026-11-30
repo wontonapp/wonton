@@ -4,10 +4,10 @@
 
 use axum::body::Body;
 use hyper::{Method, StatusCode, header};
-use serde_json::json;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::{OTHER, REMOTE, Rig, start, start_with};
+use super::common::*;
 
 const PAGE: &str = "/_wonton/friend-request";
 const CAROL: &str = "@carol:elsewhere.test";
@@ -80,6 +80,63 @@ fn encode(value: &str) -> String {
             other => format!("%{other:02X}"),
         })
         .collect()
+}
+
+impl Rig {
+    /// 等管理员列表里攒到 `count` 张卡片。
+    pub(super) async fn wait_cards(&self, count: usize) {
+        for _ in 0..50 {
+            let (_, cards) = self
+                .owner(Method::GET, "/_wonton/api/confirmations", Value::Null)
+                .await;
+            if cards["confirmations"]
+                .as_array()
+                .is_some_and(|list| list.len() >= count)
+            {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        panic!("卡片没有攒到 {count} 张");
+    }
+
+    /// 公网入口上的请求：`Host` 是服务器名，没有隧道身份。
+    pub(super) async fn public(&self, method: Method, path: &str) -> (StatusCode, String) {
+        let request = hyper::Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, crate::matrix::fake::SERVER)
+            .body(Body::empty())
+            .unwrap();
+        let response = self.entry.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// 公网入口上表单的 POST。
+    pub(super) async fn submit(&self, fields: &[(&str, &str)]) -> (StatusCode, String) {
+        let body = fields
+            .iter()
+            .map(|(key, value)| format!("{key}={}", encode(value)))
+            .collect::<Vec<_>>()
+            .join("&");
+        let request = hyper::Request::builder()
+            .method(Method::POST)
+            .uri("/_wonton/friend-request")
+            .header(header::HOST, crate::matrix::fake::SERVER)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.entry.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
 }
 
 #[tokio::test]

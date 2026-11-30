@@ -2,7 +2,8 @@ use axum::body::Body;
 use hyper::{Method, StatusCode, header};
 use tower::ServiceExt;
 
-use super::{KID_TOKEN, MATRIX_HOST, REMOTE, create_room, deny_role, start};
+use super::common::*;
+use super::denying::{create_room, deny_role};
 
 #[tokio::test]
 async fn downgrade_while_waiting_for_approval_does_not_send_the_invite() {

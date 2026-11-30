@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use wonton_protocol::INVITE_FILTER_EVENT;
 
-use super::{KID_TOKEN, LOCAL, MATRIX_HOST, REMOTE, Rig, create_room, deny_role, start};
+use super::common::*;
+use super::denying::{create_room, deny_role};
+use crate::gateway::tests::{CORE, TOKEN};
 
 const KID: &str = "@kid:test";
 
@@ -89,6 +91,37 @@ async fn cards(rig: &Rig) -> usize {
         .owner(Method::GET, "/_wonton/api/confirmations", Value::Null)
         .await;
     cards["confirmations"].as_array().map_or(0, Vec::len)
+}
+
+impl Rig {
+    /// 主人令牌调核心 API。
+    pub(super) async fn owner(
+        &self,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let mut request = hyper::Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, format!("{CORE}:18480"))
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(super::super::TunnelPeer(self.owner_device));
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
 }
 
 /// kid 建一个只有自己的房间（不邀请人，不过门）。
