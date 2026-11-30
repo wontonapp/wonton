@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use wonton_protocol::{PluginSettingsUpdate, PluginSettingsView};
+use wonton_protocol::{CoreError, PluginSettingsUpdate, PluginSettingsView};
 
+use super::PluginsLink;
 use super::api::{INSTALL_TIMEOUT, READ_TIMEOUT, to_core_error};
-use super::{CoreError, PluginsLink};
 
 impl PluginsLink {
     /// 读插件设置页（ADR-0077）。

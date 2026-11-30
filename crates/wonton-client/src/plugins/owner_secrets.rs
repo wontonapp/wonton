@@ -9,8 +9,8 @@ use wonton_protocol::{
     OwnerSecretView, OwnerSecretsView, PluginAction, PluginFailure, PluginProblem,
 };
 
-use super::api::CoreApiError;
-use super::{PluginsLink, READ_TIMEOUT, lock};
+use super::api::{CoreApiError, READ_TIMEOUT};
+use super::{PluginsLink, lock};
 use crate::l10n::{CATALOG, language};
 
 #[derive(Default)]

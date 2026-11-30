@@ -55,4 +55,9 @@ impl PluginsLink {
             link.settle_core_upgrade(epoch, fetched);
         });
     }
+
+    /// 关掉升级状态的定时轮询，已经开着的循环到下一次醒来为止。只有测试用。
+    pub(crate) fn stop_upgrade_polling(&self) {
+        self.upgrade_polling_paused.store(true, Ordering::SeqCst);
+    }
 }

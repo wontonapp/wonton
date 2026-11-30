@@ -3,7 +3,8 @@
 use reqwest::Method;
 use wonton_protocol::{CoreError, ToolPolicyView};
 
-use super::{PluginsLink, READ_TIMEOUT, to_core_error};
+use super::PluginsLink;
+use super::api::{READ_TIMEOUT, to_core_error};
 
 impl PluginsLink {
     pub(crate) async fn tool_policy(&self, id: &str) -> Result<ToolPolicyView, CoreError> {
