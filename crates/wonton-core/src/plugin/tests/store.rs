@@ -4,6 +4,8 @@
 
 use super::langs;
 
+pub(crate) use crate::plugin::store::Store;
+
 #[path = "store/common.rs"]
 mod common;
 
