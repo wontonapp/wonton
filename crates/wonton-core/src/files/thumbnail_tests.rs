@@ -9,7 +9,7 @@ use wonton_protocol::FileFailure;
 use super::record::{Accessor, Lookup};
 use super::slots::{ALL_PLUGINS, EACH_PLUGIN, PluginSlots};
 use super::test_support::Fixture;
-use super::tests::{kind, plugin_record, record_of};
+use super::tests::common::{kind, plugin_record, record_of};
 use crate::files::test_support::any_langs;
 use crate::plugin::PluginId;
 use crate::plugin::manager::now_secs;
