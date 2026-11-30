@@ -2,6 +2,8 @@
 
 use super::{PluginPackage, dry_run, langs, package};
 
+pub(super) use super::super::names::container_name;
+
 #[test]
 fn container_and_volume_names_differ_across_plugins() {
     // 只用一个 `-` 连接时，app.foo 的 bar-web、bar-data 和 app.foo.bar 的 web、data 重名。
