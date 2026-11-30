@@ -167,3 +167,12 @@ class TestSourceLangs(unittest.TestCase):
             "apps/compose/androidApp/src/main/kotlin/app/wonton/android/Foo.kt",
         ):
             self.assertEqual(source_lang(path), "kotlin")
+
+    def test_rust_test_modules_are_skipped(self):
+        # 拆出来的测试子模块和测试目录整段跳过，夹具里的假数据不进字符串目录。
+        for path in (
+            "crates/wonton-protocol/src/inbox_tests.rs",
+            "crates/wonton-protocol/src/inbox_tests/wire.rs",
+            "crates/wonton-client/src/composer/tests/queue_tests.rs",
+        ):
+            self.assertIsNone(source_lang(path))
