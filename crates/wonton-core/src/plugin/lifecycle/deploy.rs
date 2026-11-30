@@ -40,7 +40,7 @@ impl PluginManager {
             web_plugin: Some(package.manifest.id.clone()),
             ..Default::default()
         };
-        // 同 installation.rs 的 install_checked：deploy 子树的状态机搬上堆，install 链默认栈才够深。
+        // 同 installation/checked.rs 的 install_checked：deploy 子树的状态机搬上堆，install 链默认栈才够深。
         match Box::pin(self.deploy_inner(
             package, granted, enabled, grants, settings, &mut undo, langs,
         ))
