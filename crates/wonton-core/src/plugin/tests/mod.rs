@@ -1,5 +1,6 @@
 //! 插件包与部署计划的契约测试：规范里写的规则在这里逐条验证。
 
+pub(super) use super::InstallError;
 use super::UpgradeTo;
 pub(super) use super::docker;
 use super::languages;
