@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use wonton_protocol::{HomeStatus, PluginProblem, PluginState, TabRef};
 
-use super::{Listing, POLL_INTERVAL, PluginsLink, lock};
+use super::{Listing, PluginsLink, lock};
+
+/// 有插件在安装、升级、卸载时，隔这么久重新取一次已安装列表。
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 const PAGE_POLL_INTERVAL: Duration = Duration::from_secs(10);
 

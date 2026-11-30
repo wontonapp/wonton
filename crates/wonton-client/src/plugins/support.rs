@@ -1,10 +1,17 @@
 //! 跟家里的连接、图片缓存文件名、原子写和锁。都只在这棵模块树里用。
 
-use super::*;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, Weak};
+
+use wonton_protocol::HomeStatus;
+
+use super::PluginsLink;
+use super::identity;
 
 /// 跟着家里的连接：连上（App 启动、重新配对、断线恢复）时取列表，壳在页面出现时发的刷新可能比隧道早；换了服务器时忘掉上一台
 /// 的东西。
-pub(super) async fn follow_home(link: Weak<PluginsLink>) {
+pub(crate) async fn follow_home(link: Weak<PluginsLink>) {
     let Some(mut home) = link.upgrade().map(|link| link.home.subscribe()) else {
         return;
     };

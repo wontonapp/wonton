@@ -1,6 +1,15 @@
-//! 商店查询、插件详情和各设置项的 API：只包 [`CoreApi`] 的调用，成败转 [`CoreError`]。
+//! 商店查询、插件详情和各设置项的 API：只包 [`CoreApi`](super::api::CoreApi) 的调用，成败转 [`CoreError`]。
 
-use super::*;
+use std::sync::Arc;
+
+use wonton_protocol::{
+    AddSourceRequest, AddedSource, AskEveryUpdate, CoreError, InstallPreview, InstallSource,
+    LanWebuiUpdate, PermissionUpdate, PluginDetail, PluginDetailRoute, PluginImage, StoreItem,
+};
+
+use super::PluginsLink;
+use super::api::{INSTALL_TIMEOUT, READ_TIMEOUT, SOURCE_TIMEOUT, to_core_error};
+use super::support::{cache_name, save_atomically};
 
 impl PluginsLink {
     pub(crate) async fn store_plugin(&self, source: &str) -> Result<PluginDetail, CoreError> {

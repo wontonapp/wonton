@@ -3,7 +3,8 @@ use std::sync::atomic::Ordering;
 
 use wonton_protocol::{HomeStatus, PluginProblem, StoreListing, StoreLoadState};
 
-use super::{PluginsLink, SOURCE_TIMEOUT, lock};
+use super::api::SOURCE_TIMEOUT;
+use super::{PluginsLink, lock};
 
 #[derive(Default)]
 pub(super) struct Request {
