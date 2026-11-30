@@ -52,7 +52,7 @@ impl PluginManager {
         granted: &[Permission],
         langs: Languages,
     ) -> Result<PluginView, InstallError> {
-        // 转发层逐层把子 future 放上堆（同 installation.rs 对 install_checked_retained 的做法）：
+        // 转发层逐层把子 future 放上堆（同 installation/checked.rs 对 install_checked_retained 的做法）：
         // 每层内嵌约 50 KiB 的安装子树 future，四层转发叠起来会把 2 MiB 的测试线程栈压爆
         // （egress_plugin_failures… 的栈溢出）。
         Box::pin(self.install_package(PluginPackage::parse(source, &langs)?, granted, langs)).await
