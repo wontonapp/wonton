@@ -1,12 +1,46 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use wonton_protocol::media::{
     IllegalTransition, MediaFailure, MediaFailureCode, PlaybackSession, PlaybackSessionId,
     StopReason, TaskState,
 };
 
-use super::SessionService;
+use super::super::store::Store;
 
 /// 位置上报间隔：同一会话两次落库至少隔这么久，`pause`/`seek`/`stop` 不受限。
 pub(super) const PROGRESS_INTERVAL_MS: u64 = 5_000;
+
+/// 真实的毫秒级 Unix 时钟，节流基准用它。
+pub fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+/// 播放会话的状态机，落库到 [`Store`]。
+pub struct SessionService {
+    pub(super) store: Arc<Store>,
+    pub(super) clock: fn() -> u64,
+    /// 每条会话上一次落了位置上报的墙钟；不从库里读，核心重启后第一条上报直接落。
+    pub(super) last_progress: Mutex<HashMap<PlaybackSessionId, u64>>,
+}
+
+impl SessionService {
+    pub fn new(store: Arc<Store>) -> Self {
+        Self::with_clock(store, unix_now_ms)
+    }
+
+    /// 注入时钟；测试用它推时间。
+    pub fn with_clock(store: Arc<Store>, clock: fn() -> u64) -> Self {
+        Self {
+            store,
+            clock,
+            last_progress: Mutex::new(HashMap::new()),
+        }
+    }
+}
 
 impl SessionService {
     pub(super) fn throttled(&self, session: PlaybackSessionId, wall_clock: u64) -> bool {

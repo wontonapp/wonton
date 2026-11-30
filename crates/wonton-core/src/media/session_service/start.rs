@@ -2,9 +2,10 @@ use wonton_protocol::media::{
     PlaybackPlan, PlaybackRequest, PlaybackSession, PlaybackSessionId, TaskState,
 };
 
+use super::super::store::MediaStoreError;
 use super::state::clamp_to_duration;
 use super::takeover::Takeover;
-use super::{MediaStoreError, SessionService, SessionServiceError};
+use super::{SessionService, SessionServiceError};
 
 impl SessionService {
     /// 起播。这个人已有活动会话时接管：旧的置 `TakenOver` 并保留它最后的位置，返回旧会话号。
