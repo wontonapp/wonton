@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use wonton_protocol::{InstallRequest, PluginTrust};
 
 use super::super::fake_docker::FakeDocker;
-use super::super::github::GitHub;
+pub(super) use super::super::github::GitHub;
 use super::super::languages::Languages;
 use super::super::{InstallError, PluginId, PluginManager};
 use super::egress::serve;
