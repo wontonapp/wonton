@@ -62,7 +62,7 @@ impl PluginsLink {
         self.finish_refresh();
     }
 
-    /// 已安装列表连不上由 `HomeViewModel::notice` 负责说，连上后 [`follow_home`](super::follow_home) 再取；
+    /// 已安装列表连不上由 `HomeViewModel::notice` 负责说，连上后 [`follow_home`](super::support::follow_home) 再取；
     /// 启动失败必须明确显示。成功只清同一个来源的问题，避免另一插件的启动成功覆盖失败。
     pub(super) fn record(&self, listing: Listing, result: Result<(), PluginProblem>) {
         self.view.send_if_modified(|view| {

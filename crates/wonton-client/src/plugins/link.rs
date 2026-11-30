@@ -1,4 +1,4 @@
-//! 插件页面的连接本体：构造、ViewModel 的发布端和访问器，以及每个请求都经它取凭据的 [`api`](Self::api)。
+//! 插件页面的连接本体：构造、ViewModel 的发布端和访问器，以及每个请求都经它取凭据的 [`api`](PluginsLink::api)。
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};

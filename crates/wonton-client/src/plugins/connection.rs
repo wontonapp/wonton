@@ -41,7 +41,7 @@ impl PluginsLink {
         self.fetch_core_upgrade();
     }
 
-    /// 隧道正在建：这时不用发请求，连上后 [`follow_home`](super::follow_home) 接着取。
+    /// 隧道正在建：这时不用发请求，连上后 [`follow_home`](super::support::follow_home) 接着取。
     pub(super) fn connecting(&self) -> bool {
         self.home.view().status == HomeStatus::Connecting
     }

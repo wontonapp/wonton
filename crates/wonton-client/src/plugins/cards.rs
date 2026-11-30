@@ -9,7 +9,7 @@ use super::PluginsLink;
 
 impl PluginsLink {
     /// 亲眼看到一张带插件的卡片变成"执行完了"。插件已在列表里就不发请求；隧道断着或退到后台时
-    /// 也不发——请求会把重连变成主动行为，连上后 [`follow_home`](super::follow_home) 自己会取。
+    /// 也不发——请求会把重连变成主动行为，连上后 [`follow_home`](super::support::follow_home) 自己会取。
     /// 插件确实已不存在时只取这一次，不重试。
     pub(crate) fn card_succeeded(self: &Arc<Self>, plugin_id: &str) {
         let known = self

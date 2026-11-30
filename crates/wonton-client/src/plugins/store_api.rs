@@ -1,4 +1,4 @@
-//! 商店查询、插件详情和各设置项的 API：只包 [`CoreApi`] 的调用，成败转 [`CoreError`]。
+//! 商店查询、插件详情和各设置项的 API：只包 [`CoreApi`](super::api::CoreApi) 的调用，成败转 [`CoreError`]。
 
 use std::sync::Arc;
 
