@@ -12,6 +12,7 @@ mod undo;
 mod oidc_client;
 mod prepare;
 pub(super) mod rollback;
+mod rollback_cleanup;
 pub(super) mod volumes;
 
 pub use config::LifecycleConfig;
