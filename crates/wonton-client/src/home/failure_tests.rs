@@ -1,7 +1,14 @@
+use super::redact::{
+    CROWDED, Exhaustion, MAX_PATTERN_CHARS, Patterns, REDACTED, add_decoded, redact_patterns,
+    spellings,
+};
 use super::*;
+use crate::l10n::CATALOG;
 use iroh::SecretKey;
-use std::time::Instant;
-use wonton_tunnel::pair::{PairingSecret, SECRET_LEN};
+use std::time::{Duration, Instant};
+use wonton_protocol::{PairingFailure, PairingStatus};
+use wonton_tunnel::TunnelError;
+use wonton_tunnel::pair::{PairingCode, PairingSecret, SECRET_LEN};
 use wonton_tunnel::relays::RelayView;
 
 fn code() -> PairingCode {
