@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -30,14 +29,18 @@ mod build;
 pub(super) mod busy;
 mod clients;
 pub(crate) use clients::ClientPlugin;
+mod credentials;
 mod query;
 mod restore;
 pub(in crate::plugin) use restore::unreadable_record;
+mod routes;
 mod sync;
+mod time;
 mod update;
 mod views;
 
-pub use views::{ClientsRoute, HostedRoute, PluginView, Route, StorageRoute};
+pub use routes::{ClientsRoute, HostedRoute, Route, StorageRoute};
+pub use views::PluginView;
 
 pub(super) use busy::{busy, detached};
 
@@ -159,9 +162,4 @@ impl Drop for Restoring<'_> {
 
 pub(super) use super::grant::{check_permissions, supported};
 
-pub(crate) fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or_default()
-}
+pub(crate) use time::now_secs;
