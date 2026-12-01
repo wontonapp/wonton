@@ -3,6 +3,7 @@
 pub(super) use super::InstallError;
 use super::UpgradeTo;
 pub(super) use super::check_element_call;
+pub(super) use super::dependencies;
 pub(super) use super::docker;
 use super::languages;
 use super::manifest::{Permission, PluginId};
