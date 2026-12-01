@@ -323,7 +323,7 @@ Tuwunel 分不清对方离线、没配对、拒绝我们，由核心按转发组
   向上游提“按服务器名信任指定证书”或“预置对方公钥”的能力，记进底座的问题。
 - 预置不了对方公钥：首次连接时才取。安全性靠“名字只会被转发到配对时绑定的 endpoint ID”，转发组件的这条规则要写成测试。
 - 出站靠 Tuwunel 的 `proxy.by_domain` 和“`.well-known` 拿不到就改拨 8448”这两个行为，升级 Tuwunel 时要跑
-  联邦的 Docker 测试（`federation_config/proxy_tests.rs`）。
+  联邦的 Docker 测试（`federation_config/proxy_tests/`）。
 - 两台都在国内时多半走中继：n0 公共中继离得远，自建中继见 ADR-0048。
 - 并行时取最低档（ADR-0083 第 5 节）：远端的人一轮还活着，同一个 Bot 归属人那一轮也只剩只聊天，几秒到几分钟，
   期间的工具调用得到 `remote_contact` 的拒绝，等远端轮结束再重试。
@@ -396,7 +396,7 @@ Tuwunel 分不清对方离线、没配对、拒绝我们，由核心按转发组
 - **出站经代理可行**（Tuwunel 1.9.4，镜像 digest `sha256:0e86c616…`，两台容器加一个 CONNECT 代理，两台的
   `/etc/hosts` 和 DNS 里都没有对方的名字）：`[global.proxy]` 配上代理后，查对方用户资料、邀请、对方加入、对方收到
   消息都通。代理先收到 `CONNECT <名字>:443`（取 `.well-known`），回 502 后 Tuwunel 马上改发 `CONNECT <名字>:8448`。
-  正式的配置（`by_domain`、核心的转发组件、Docker 分配的网络）由 `federation_config/proxy_tests.rs` 覆盖：
+  正式的配置（`by_domain`、核心的转发组件、Docker 分配的网络）由 `federation_config/proxy_tests/` 覆盖：
   两套各在自己的网络上、同时起，经两个核心的转发组件互通。
 - 名单外请求被远端拒时，客户端 API 看不到 401/403 的原文：不可转发的错误被包成 502
   “Request to X failed.”（Tuwunel `core/error/response.rs` 的 withheld 逻辑）。核心做配对状态提示
