@@ -1,7 +1,8 @@
 //! 模型网关：在假 Docker 和假网关上验证凭据的签发、验证、对账和吊销，以及注入给使用方的变量。假网关的凭据命令
 //! 按 `plugins/magpie/credentials.sh` 的约定：`issue` 已有同名凭据时不改动，`revoke` 本来没有也算成功。
 //! 按行为拆在子模块里：`injection` 签发和注入使用方变量，`lifecycle` 装、卸、到达和恢复网关，
-//! `reconcile` 对账失败和命令结局未知后的恢复，`wants` 用 `wants: [models]` 声明；共用夹具在 `support`。
+//! `reconcile` 对账失败和命令结局未知后的恢复（其用例按行为分在 `reconcile/` 子模块），`wants` 用
+//! `wants: [models]` 声明；共用夹具在 `support`。
 
 mod injection;
 mod lifecycle;
