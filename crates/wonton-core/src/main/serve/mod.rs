@@ -1,4 +1,6 @@
 //! 启动接线的另一半：外部客户、好友记录、分享登记、监听与隧道入口、插件核对。
+use super::connections::{connect_hydra, connect_matrix};
+use super::federation::extra_protocols;
 use super::*;
 
 mod entry;
