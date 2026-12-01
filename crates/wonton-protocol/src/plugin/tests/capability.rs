@@ -2,6 +2,8 @@
 
 use serde_json::json;
 
+use crate::plugin::hint::{PluginHint, PluginHintCategory};
+
 use super::*;
 
 /// 契约：缺的 `requires`/`wants` 能力的 JSON 写法，旧核心不写这些字段也读得懂（ADR-0053）。
