@@ -9,7 +9,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use tokio::net::TcpListener;
 
-use super::{CoreProxy, GitHub, GitHubError, Repo, client};
+use super::super::egress::core_proxy::CoreProxy;
+use super::open::client;
+use super::{GitHub, GitHubError, Repo};
 use crate::plugin::github_source::github_error;
 use crate::plugin::languages::Languages;
 

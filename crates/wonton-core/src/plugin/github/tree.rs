@@ -3,7 +3,9 @@
 
 use reqwest::StatusCode;
 
-use super::{GitHub, GitHubError, Repo, missing, read_limited, unavailable};
+use super::errors::{missing, unavailable};
+use super::read::read_limited;
+use super::{GitHub, GitHubError, Repo};
 use crate::l10n;
 use crate::plugin::languages::Languages;
 
