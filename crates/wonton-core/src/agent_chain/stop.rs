@@ -6,7 +6,16 @@
 
 use wonton_protocol::AgentChainStatus;
 
-use super::{ChainLedgerError, ChainSessionInfo, ChainStopOutcome, LedgerState};
+use super::stop;
+use super::{ChainLedgerError, ChainSessionInfo, ChainStopOutcome, Chains, LedgerState};
+
+impl Chains {
+    /// 停整条链：置 `Stopped`，交出链上活的轮次和待答的卡片，
+    /// 之后一切新登记都是 `stopped`。停是幂等的；做完的链也停（用户按下停止钮时最后一轮可能刚报了 End）。
+    pub fn stop(&self, chain_id: &str) -> Result<ChainStopOutcome, ChainLedgerError> {
+        self.mutate(|state| stop::stop(state, chain_id))
+    }
+}
 
 pub(super) fn stop(
     state: &mut LedgerState,
