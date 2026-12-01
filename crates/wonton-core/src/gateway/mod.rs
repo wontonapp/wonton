@@ -378,7 +378,6 @@ mod chain_mentions_tests;
 mod panel_pins_tests;
 // 原有联邦用例照旧跑（main 上这个文件一度没人挂载，用例没在跑）：421、点段和发现文件的行为由它们锁住。
 #[cfg(test)]
-#[path = "clients_entry_tests.rs"]
 mod clients_entry_tests;
 #[cfg(test)]
 mod clients_status_tests;
