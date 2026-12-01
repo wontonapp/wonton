@@ -8,7 +8,7 @@ use super::{
 
 /// 真实 Tuwunel（v1.9.4）：两份配置里的名单生效，原地重写第二份后经管理房间命令热加载，
 /// 名单外的邀请被拒、名单内的放行（ADR-0050）。这里的服务器经 Docker 网络别名互相直连，
-/// 经核心转发组件的出站在 `proxy_tests.rs`。
+/// 经核心转发组件的出站在 `proxy_tests`。
 #[test]
 #[ignore = "需要 Docker，跑一遍约一分钟"]
 fn the_real_server_hot_reloads_the_allowlist_from_the_second_file() {
