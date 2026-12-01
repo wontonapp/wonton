@@ -117,3 +117,75 @@ fn a_delete_that_cannot_be_confirmed_on_disk_still_counts_as_removed() {
     assert_eq!(deleted.unwrap(), Deleted::Removed { durable: false });
     assert!(!f.root.join(TRANSFERS).join("a.txt").exists());
 }
+
+#[test]
+fn delete_checks_the_file_is_still_the_same_one() {
+    let f = fixture();
+    f.shares.prepare_removal().unwrap();
+    let path = f.root.join("transfers/a.jpg");
+    fs::write(&path, "photo").unwrap();
+    let target = reference("transfers/a.jpg");
+    let original = f.shares.open(&target).unwrap().snapshot;
+
+    // 同一路径换成了主人别的文件：不动。
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "another").unwrap();
+    assert_eq!(
+        f.shares
+            .delete_if_unchanged(&target, &original, &any_langs())
+            .unwrap(),
+        Deleted::Changed
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "another");
+
+    let current = f.shares.open(&target).unwrap().snapshot;
+    assert_eq!(
+        f.shares
+            .delete_if_unchanged(&target, &current, &any_langs())
+            .unwrap(),
+        Deleted::Removed { durable: true }
+    );
+    assert!(!path.exists());
+    assert_eq!(
+        f.shares
+            .delete_if_unchanged(&target, &current, &any_langs())
+            .unwrap(),
+        Deleted::AlreadyGone
+    );
+}
+
+#[test]
+fn delete_does_not_follow_a_symlink_put_in_its_place() {
+    let f = fixture();
+    let path = f.root.join("transfers/a.jpg");
+    fs::write(&path, "photo").unwrap();
+    let target = reference("transfers/a.jpg");
+    let original = f.shares.open(&target).unwrap().snapshot;
+    let elsewhere = f.root.join("photos/kept");
+    fs::rename(&path, &elsewhere).unwrap();
+    symlink(&elsewhere, &path).unwrap();
+    assert_eq!(
+        f.shares
+            .delete_if_unchanged(&target, &original, &any_langs())
+            .unwrap(),
+        Deleted::Changed
+    );
+    assert!(elsewhere.exists());
+    assert!(fs::symlink_metadata(&path).unwrap().is_symlink());
+}
+
+/// 核心只删设备上传的文件，别的共享文件夹没有回收槽。
+#[test]
+fn only_files_in_transfers_can_be_deleted() {
+    let f = fixture();
+    let target = reference("photos/2025/a.jpg");
+    let original = f.shares.open(&target).unwrap().snapshot;
+    let refused = f
+        .shares
+        .delete_if_unchanged(&target, &original, &any_langs());
+    assert!(
+        matches!(refused, Err(ShareError::Refused(_))),
+        "{refused:?}"
+    );
+    assert!(f.root.join("photos/2025/a.jpg").exists());
+}
