@@ -24,9 +24,9 @@
 - **确认卡片已经会推送**：核心推送代理把 `DeviceConfirmationPush`（卡片 ID、标题、到期时间、来源会话
   `crates/wonton-protocol/src/confirmation_origin.rs:67-74`）加密直推给接收人的已配对设备
   （`crates/wonton-core/src/push/mod.rs:228-229`，ADR-0016 第 2 步）。回答走 `POST /_wonton/confirmations/{id}`
-  （`crates/wonton-protocol/src/confirmation.rs:21-23`），核心侧只认隧道的已配对设备（`TunnelPeer` + `not_their_card`，
-  `crates/wonton-core/src/confirmations.rs:135-153`）。**推送里没有按钮、没有选项**；卡片模型本身有 `choices: Vec<CardChoice>`（:42）
-  和表单字段（`secret_inputs` :51-57、`settings` :54）；推送结构里还没有 choices，由下面决策 1 补上。
+  （`crates/wonton-protocol/src/confirmation/paths.rs:10-12`），核心侧只认隧道的已配对设备（`TunnelPeer` + `not_their_card`，
+  `crates/wonton-core/src/confirmations.rs:135-153`）。**推送里没有按钮、没有选项**；卡片模型本身有 `choices: Vec<CardChoice>`
+  （`crates/wonton-protocol/src/confirmation/card.rs:21`）和表单字段（`secret_inputs` :31-33、`settings` :36）；推送结构里还没有 choices，由下面决策 1 补上。
 - **未读数已经有了**：`RoomInfo::unread_count` 来自 Matrix 的 `room.num_unread_messages()`
   （`crates/wonton-matrix/src/rooms.rs:594`，字段声明 :113），进 `RoomRow.unread_count`
   （`crates/wonton-protocol/src/chat/rooms.rs:55`）。已读由打开房间时发回执清（`crates/wonton-matrix/src/chat_room/timeline.rs:244`，
@@ -58,7 +58,7 @@
 **能答什么、不能答什么。** 只给两类动作：
 
 - 消息通知：`RemoteInput`（Android）/ `UNTextInputNotificationAction`（iOS）的"回复"。
-- 确认卡片通知：**没有表单字段的卡片**（没有 `secret_inputs` 也没有 `settings`，`confirmation.rs:51-57`）给"允许""拒绝"两个按钮
+- 确认卡片通知：**没有表单字段的卡片**（没有 `secret_inputs` 也没有 `settings`，`confirmation/card.rs:31-36`）给"允许""拒绝"两个按钮
   （`UNNotificationAction` / `NotificationCompat.Action`）。要填密钥（[ADR-0064](0064-input-secrets.md)）或设置（ADR-0077）的卡片不给按钮，点通知进 App：
   表单没法塞进推送。
 
