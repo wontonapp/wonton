@@ -2,12 +2,14 @@
 //! Tuwunel 挂信任包、按它验证核心，`allow_invalid` 只在有老配对时留窗口。
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use rcgen::KeyPair;
 use serde_json::Value;
 use x509_parser::pem::parse_x509_pem;
 
+use super::tuwunel::legacy_window;
 use crate::peer_tls::{ca_issuer, leaf_params};
 
 use super::entry_mode_tests::named_settings;
