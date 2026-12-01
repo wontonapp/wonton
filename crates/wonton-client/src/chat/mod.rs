@@ -25,6 +25,7 @@ mod choices;
 mod confirmation;
 mod connect;
 mod contacts;
+mod core_account;
 mod display_name;
 mod draft;
 mod edit;
@@ -56,6 +57,7 @@ mod reply;
 mod rich;
 mod room_commands;
 mod room_link;
+mod room_open;
 mod room_rows;
 mod room_typing;
 mod runs;
@@ -74,8 +76,8 @@ mod view;
 use std::sync::Arc;
 
 use tokio::sync::watch;
-use wonton_matrix::{ChatRoom, Error, MatrixSession, OwnedUserId, UserId};
-use wonton_protocol::{CORE_LOCALPART, ChatAccount, ChatViewModel, ConfirmationsViewModel};
+use wonton_matrix::MatrixSession;
+use wonton_protocol::{ChatAccount, ChatViewModel, ConfirmationsViewModel};
 
 pub use bots::bot_current_avatar;
 #[cfg(not(feature = "test-hooks"))]
@@ -84,9 +86,11 @@ pub(crate) use channels::CardSuccess;
 pub(crate) use channels::CardSuccess;
 pub(crate) use channels::ChatChannels;
 pub(crate) use confirmation::fetch_card;
+pub(crate) use core_account::core_account;
 pub(crate) use link::ChatLink;
 pub(crate) use links::{LinkTargets, matrix_target};
 pub(crate) use login::proxy_url;
+pub(crate) use room_open::open_chat_room;
 pub(crate) use runs::Runs;
 #[cfg(feature = "ui-fake")]
 pub(crate) use runs::apply_diff;
@@ -97,22 +101,3 @@ pub use timeline::TimelineSubscription;
 use util::{invalid, lock};
 pub(crate) use view::core_error;
 pub(crate) use view::{failure, summary, unread_total};
-
-/// 打开主对话或旁聊的时间线（ADR-0093 §4）。
-async fn open_chat_room(
-    session: &Arc<MatrixSession>,
-    key: &TimelineKey,
-) -> Result<ChatRoom, Error> {
-    match key.thread() {
-        Some(root) => session.watch_thread(&key.room_id, root).await,
-        None => session.watch_main(&key.room_id).await,
-    }
-}
-
-/// 核心账号：和登录的账号 `own_user` 在同一台服务器上。通知房间（核心发插件通知、邮件的私聊）以它认，
-/// 别人发的同样结构的内容是普通消息。
-pub(crate) fn core_account(own_user: &UserId) -> OwnedUserId {
-    format!("@{CORE_LOCALPART}:{}", own_user.server_name())
-        .parse()
-        .expect("the account's server name with the fixed core localpart is still a valid user ID")
-}
