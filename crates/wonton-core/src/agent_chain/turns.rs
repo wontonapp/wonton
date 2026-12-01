@@ -1,11 +1,126 @@
 //! Bot 插件的一轮怎么落到链上（ADR-0061 第 10 节，第 8 块的叫回在这接）：续到已有链还是开新链、
 //! 记轮数、登记会话。检查和记账在 `layers`、`budget`，这里只管顺序和登记。
 
-use wonton_protocol::{AgentChainStatus, BotRef, ChainTurnGrant, ConfirmationOrigin};
+use wonton_protocol::{
+    AgentChainStatus, BotRef, ChainTurnGrant, ChainTurnReport, ConfirmationOrigin,
+};
 
 use super::store;
-use super::{ChainLedgerError, LedgerState, SessionEntry};
-use super::{budget, layers, stop};
+use super::{ChainLedgerError, Chains, LedgerState, LiveTurn, SessionEntry};
+use super::{budget, layers, stop, turns, wake};
+
+impl Chains {
+    /// 这个 Bot 当前进行中的轮次（还没 End、链没停）：联邦线按它算这个 Bot 此刻在跟谁说话。
+    /// 说话人是登记时报的，链代表的人可能更早。
+    pub fn live_turns(&self, bot: &BotRef) -> Vec<LiveTurn> {
+        let mut turns = self.read(|state| {
+            state
+                .sessions
+                .iter()
+                .filter(|(_, entry)| {
+                    entry.live
+                        && &entry.bot == bot
+                        && state.chains.get(&entry.chain).is_some_and(|chain| {
+                            !matches!(
+                                chain.status,
+                                AgentChainStatus::Stopped | AgentChainStatus::Ended
+                            )
+                        })
+                })
+                .filter_map(|(session, entry)| {
+                    Some(LiveTurn {
+                        chain: entry.chain.clone(),
+                        session: session.clone(),
+                        sender: entry.sender.clone()?,
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
+        turns.sort_by(|a, b| a.chain.cmp(&b.chain).then(a.session.cmp(&b.session)));
+        turns
+    }
+
+    /// Bot 插件的一轮开始（`POST /agent/chains` 的 start 报告）：按触发消息的唤醒标签沿用原链，
+    /// 沿用不上就开新链（发起的 Bot 记在第 1 层）。拿到 [`ChainTurnGrant`] 才发 prompt，
+    /// 轮数在拿到的那一刻记。说话人是不是这个 Bot 听的人归第 3 块核，账本只记。
+    /// `mentioner` 是说话人是链上 Bot 时的那个 Bot（第 8 块：被点名的 Bot 用它的层进链）；
+    /// `chain_user` 是链代表的人——说话的人，或点名 Bot 的归属人。
+    pub fn start_turn(
+        &self,
+        bot: BotRef,
+        report: ChainTurnReport,
+        mentioner: Option<BotRef>,
+        chain_user: String,
+    ) -> Result<ChainTurnGrant, ChainLedgerError> {
+        let ChainTurnReport::Start {
+            session,
+            room,
+            thread,
+            sender,
+            event_id,
+        } = report
+        else {
+            return Err(ChainLedgerError::Invalid(
+                "start_turn 只收 start 报告；end 走 end_session".into(),
+            ));
+        };
+        self.mutate(|state| {
+            let origin = ConfirmationOrigin {
+                room_id: room,
+                thread_id: thread,
+            };
+            match wake::lookup(state, &event_id) {
+                Some(chain_id) => turns::continue_round(
+                    state,
+                    &chain_id,
+                    &bot,
+                    &session,
+                    &sender,
+                    mentioner.as_ref(),
+                ),
+                None => turns::open_chain(
+                    state,
+                    chain_user,
+                    &sender,
+                    origin,
+                    store::ChainBotEntry { bot, layer: 1 },
+                    &session,
+                ),
+            }
+        })
+    }
+
+    /// 一轮结束（Bot 插件的 end 报告、网关侧会话完结）。End 对被拒的轮也会报，
+    /// 没登记的会话静默忽略。
+    ///
+    /// 最后一轮结束说明这条链上没有在跑的轮次了：没到上限的链记成 `Ended`，从 App 的列表里下去；
+    /// 点名叫它会回到 `Running`（见 `turns`），停下来的链仍能停下来。到上限的留 `LimitReached`
+    /// 等卡片回答，“再给一份”靠它找链。
+    pub fn end_session(&self, session: &str) {
+        let mut state = self.state.lock().expect("agent chain ledger lock poisoned");
+        let Some(entry) = state.sessions.get_mut(session) else {
+            return;
+        };
+        if !std::mem::take(&mut entry.live) {
+            return;
+        }
+        let chain_id = entry.chain.clone();
+        if state
+            .sessions
+            .values()
+            .any(|other| other.live && other.chain == chain_id)
+        {
+            return;
+        }
+        if let Some(chain) = state.chains.get_mut(&chain_id)
+            && chain.status == AgentChainStatus::Running
+        {
+            chain.status = AgentChainStatus::Ended;
+        }
+        // 列表这一行不再算在跑：App 靠版本变化收起停止钮。
+        self.bump_revision();
+    }
+}
 
 /// 一轮续到已有的链：检查（已停、到上限）→ 记轮数（到轮数上限的那一下就地翻转）→
 /// 登记会话。被拒的轮不登记会话，但翻转要提交——"再给一份"靠它。
