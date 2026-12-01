@@ -1,74 +1,22 @@
-//! 出网代理的设置页（ADR-0023 的“接口：App 和核心”）：取设置和探测结果，改设置前算出要不要主人确认重启。
+//! 改设置：先算出要不要主人确认重启，确认后再提交，保存成功的设置转成视图。
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use wonton_l10n::l10n;
 use wonton_protocol::{
-    CoreError, EgressConfirmation, EgressCurrent, EgressFailure, EgressPathState, EgressProbe,
-    EgressProxySettings, EgressProxySource, EgressProxyUpdate, EgressRestart, PluginFailure,
-    PluginProblem,
+    CoreError, EgressConfirmation, EgressProxySettings, EgressProxySource, EgressProxyUpdate,
+    EgressRestart, PluginFailure, PluginProblem,
 };
 
-use super::api::{INSTALL_TIMEOUT, READ_TIMEOUT};
-use super::{POLL_INTERVAL, PluginsLink};
+use super::super::PluginsLink;
+use super::super::api::INSTALL_TIMEOUT;
+use super::PATH;
+use super::probe::{configured, probe_settled};
+use super::view::current_of;
 use crate::l10n::{CATALOG, language};
 
-const PATH: [&str; 1] = ["egress-proxy"];
-/// 核心的探测结果超过 1 分钟算旧，这时它在后台再测，要等 5 秒以上。
-const PROBE_FRESH_MS: u64 = 60_000;
-/// 取到旧结果时最多再取这么多次。App 和服务器的时钟对不上时，结果永远显得旧，不能一直取下去。
-const FOLLOW_UPS: usize = 8;
-
 impl PluginsLink {
-    /// `RefreshEgressProxy`：主人打开设置页。正在保存时等保存的结果。
-    pub(crate) fn refresh_egress(self: &Arc<Self>) {
-        if self.view.borrow().egress.saving {
-            return;
-        }
-        self.view
-            .send_modify(|view| view.egress.save_problem = None);
-        self.follow_egress();
-    }
-
-    fn follow_egress(self: &Arc<Self>) {
-        let generation = self.generation.load(Ordering::SeqCst);
-        let epoch = self.egress_epoch.fetch_add(1, Ordering::SeqCst) + 1;
-        self.view.send_modify(|view| view.egress.loading = true);
-        let link = Arc::clone(self);
-        self.runtime.spawn(async move {
-            for attempt in 0..=FOLLOW_UPS {
-                if attempt > 0 {
-                    tokio::time::sleep(POLL_INTERVAL).await;
-                }
-                let fetched = link.fetch_egress().await;
-                if link.egress_epoch.load(Ordering::SeqCst) != epoch || !link.is_current(generation)
-                {
-                    return;
-                }
-                let settled = fetched.as_ref().map_or(true, probe_settled);
-                link.view.send_modify(|view| {
-                    view.egress.loading = false;
-                    match fetched {
-                        Ok(settings) => {
-                            view.egress.current = Some(current_of(settings));
-                            view.egress.load_problem = None;
-                        }
-                        Err(problem) => view.egress.load_problem = Some(problem),
-                    }
-                });
-                if settled {
-                    return;
-                }
-            }
-        });
-    }
-
-    async fn fetch_egress(&self) -> Result<EgressProxySettings, PluginProblem> {
-        self.api()?.get(&PATH, &[], READ_TIMEOUT).await
-    }
-
     /// `SaveEgressProxy`：第一次配上或彻底取消、又有插件要重启时先等主人确认，其余的直接改。
     pub(crate) fn save_egress(
         self: &Arc<Self>,
@@ -225,54 +173,4 @@ fn save_problem(problem: PluginProblem) -> PluginProblem {
         ),
         settings: None,
     }
-}
-
-fn current_of(settings: EgressProxySettings) -> EgressCurrent {
-    let configured = configured(&settings);
-    EgressCurrent {
-        address: settings.url.clone().unwrap_or_default(),
-        address_locked: settings.source == EgressProxySource::Env,
-        use_plugin: settings.source == EgressProxySource::Plugin,
-        direct_cidrs: settings.direct_cidrs.join(", "),
-        plugin_path: configured.then(|| path_state(settings.plugin_path.as_ref())),
-        core_path: configured.then(|| path_state(settings.core_path.as_ref())),
-        settings,
-    }
-}
-
-fn path_state(probe: Option<&EgressProbe>) -> EgressPathState {
-    let Some(probe) = probe else {
-        return EgressPathState::Probing;
-    };
-    let Some(problem) = &probe.problem else {
-        return EgressPathState::Reachable;
-    };
-    let message = problem.message.clone();
-    match problem.reason {
-        EgressFailure::RelayFailed
-        | EgressFailure::ProxyUnreachable
-        | EgressFailure::ProxyRejected => EgressPathState::Failed { message },
-        // 还没就绪、代理连不上外面：都还没到能说失败的时候。
-        EgressFailure::Waiting | EgressFailure::UpstreamFailed | EgressFailure::Other => {
-            EgressPathState::Uncertain { message }
-        }
-    }
-}
-
-/// 没配代理，或者手上的探测结果够新，不用接着取。
-fn probe_settled(settings: &EgressProxySettings) -> bool {
-    if !configured(settings) {
-        return true;
-    }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
-    settings
-        .plugin_path
-        .as_ref()
-        .is_some_and(|probe| now.saturating_sub(probe.probed_at_ms) < PROBE_FRESH_MS)
-}
-
-fn configured(settings: &EgressProxySettings) -> bool {
-    settings.source == EgressProxySource::Plugin || settings.url.is_some()
 }
