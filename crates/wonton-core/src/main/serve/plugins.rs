@@ -1,5 +1,6 @@
 //! 插件的启动接线：引擎、预装、管理器、MCP 总线、调用链、帮助文档。
 use super::*;
+use crate::lifecycle::lifecycle_config;
 
 pub(crate) fn check_host_dev(cfg: &Config) -> anyhow::Result<()> {
     if let Some(dev) = &cfg.host_dev
