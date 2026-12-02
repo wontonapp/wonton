@@ -1,3 +1,4 @@
+use crate::SecretString;
 use serde_json::json;
 
 use super::*;
