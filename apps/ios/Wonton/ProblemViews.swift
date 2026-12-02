@@ -528,6 +528,8 @@ struct ProblemDetail: View {
 /// 什么都显示不出来，整页说明。
 struct ProblemView: View {
     let problem: Problem
+    /// 详情开关的无障碍标识；界面测试按它定位，不按第几个。
+    var detailIdentifier: String? = nil
     let retry: () -> Void
     @Environment(\.wontonColors) private var colors
 
@@ -545,7 +547,9 @@ struct ProblemView: View {
             Button(String(localized: .Common.commonRetry), action: retry)
                 .buttonStyle(WontonButtonStyle(kind: .secondary))
                 .padding(.vertical, WontonTheme.spacing.s8)
-            if let detail = problem.detail { ProblemDetail(text: detail) }
+            if let detail = problem.detail {
+                ProblemDetail(text: detail, toggleIdentifier: detailIdentifier)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(WontonTheme.spacing.s32)

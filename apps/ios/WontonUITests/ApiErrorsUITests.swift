@@ -17,6 +17,7 @@ final class ApiErrorsUITests: XCTestCase {
 
         let notReady = app.descendants(matching: .any)["problemFixture-notReady"]
         XCTAssertTrue(notReady.waitForExistence(timeout: 10), "夹具屏没有出错页\n\(app.debugDescription)")
+        let invalidInput = app.descendants(matching: .any)["problemFixture-invalidInput"]
 
         // 标题是壳自己的类别话，原文一条都不在正文里。
         XCTAssertTrue(app.staticTexts["Not available right now"].exists, "notReady 没有自己的标题")
@@ -25,17 +26,23 @@ final class ApiErrorsUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts[text].exists, "核心原文还在正文里：\(text)")
         }
 
-        // 一张“详情”给一个类别，点开才露出原文。
+        // 夹具里四张出错页各有一份默认收起的详情，点的是各自卡片里的那一份，不按第几个（中间还夹着另外两个类别）。
+        // 按卡片找而不是按“<卡片>-details”：卡片开了 `children: .contain`，里面按钮自己的标识在个别卡上会被卡片那层盖掉，
+        // 标签 “Details” 和卡片范围才是稳的。
         let toggles = app.buttons.matching(NSPredicate(format: "label == 'Details'"))
-        XCTAssertEqual(toggles.count, 2, "每张出错页都该有一个默认收起的详情\n\(app.debugDescription)")
-        try tapVisible(toggles.element(boundBy: 0), in: app)
+        XCTAssertEqual(toggles.count, 4, "每张出错页都该有一个默认收起的详情\n\(app.debugDescription)")
+        let notReadyToggle = notReady.buttons["Details"].firstMatch
+        let invalidInputToggle = invalidInput.buttons["Details"].firstMatch
+        XCTAssertTrue(notReadyToggle.exists, "notReady 的卡片里没有详情开关")
+        XCTAssertTrue(invalidInputToggle.exists, "invalidInput 的卡片里没有详情开关")
+        try tapVisible(notReadyToggle, in: app)
         XCTAssertTrue(
             app.staticTexts[details["problemFixture-notReady"]!].waitForExistence(timeout: 5),
             "点开详情没有露出核心原文"
         )
         // 另一张不受影响，仍是收起的。
         XCTAssertFalse(app.staticTexts[details["problemFixture-invalidInput"]!].exists, "两张详情连到了一起")
-        try tapVisible(toggles.element(boundBy: 1), in: app)
+        try tapVisible(invalidInputToggle, in: app)
         XCTAssertTrue(
             app.staticTexts[details["problemFixture-invalidInput"]!].waitForExistence(timeout: 5),
             "第二张详情点不开"

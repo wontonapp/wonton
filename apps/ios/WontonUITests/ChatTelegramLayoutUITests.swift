@@ -91,21 +91,29 @@ final class ChatTelegramLayoutUITests: ChatTelegramUITestSupport {
         reveal(cell)
         waitForFloatingDateToFade()
         shot("table-before")
+        // 左拖：表格跟着滚，同时这一行的行手势进入回复（ADR-0109 第 5 节）。
+        // 起手放在屏幕坐标上：表格一滚，单元格自己的 x 就跑出屏幕了。
         for _ in 0..<3 {
-            let start = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 160, dy: 0)),
+            let before = cell.frame.minX
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 250, dy: cell.frame.midY))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -120, dy: 0)),
                         withVelocity: .default, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["replyCancel"].waitForExistence(timeout: 5), "表格上往右拖没有进回复\n\(app.debugDescription)")
+            XCTAssertTrue(app.buttons["replyCancel"].waitForExistence(timeout: 5),
+                          "表格上往左拖没有进回复\n\(app.debugDescription)")
+            XCTAssertLessThan(cell.frame.minX, before - 20, "表格没跟着往左滚")
             app.buttons["replyCancel"].tap()
         }
         shot("table-replied")
-        for _ in 0..<3 {
+        // 右拖：只把表格滚回去，不进回复。
+        for _ in 0..<2 {
             let before = cell.frame.minX
-            let start = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -120, dy: 0)),
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 250, dy: cell.frame.midY))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 120, dy: 0)),
                         withVelocity: .default, thenHoldForDuration: 0.1)
-            XCTAssertFalse(app.buttons["replyCancel"].exists, "表格上往左拖进了回复\n\(app.debugDescription)")
-            XCTAssertLessThan(cell.frame.minX, before - 20, "表格没跟着往左滚")
+            XCTAssertFalse(app.buttons["replyCancel"].exists, "表格上往右拖进了回复\n\(app.debugDescription)")
+            XCTAssertGreaterThan(cell.frame.minX, before + 20, "表格没跟着往右滚")
         }
         shot("table-scrolled")
     }

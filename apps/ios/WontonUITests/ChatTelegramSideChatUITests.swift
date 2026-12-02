@@ -5,7 +5,7 @@ final class ChatTelegramSideChatUITests: ChatTelegramUITestSupport {
     /// 顶栏开新旁聊：写第一句发出去，面板收完盖层才上来，第一句落在这间旁聊里。
     func testNewSideChatFromTopBar() {
         enter(Self.directRoom)
-        tap(app.buttons["sideChatNew"])
+        forceTap(app.buttons["sideChatNew"])
         let field = app.textFields["sideChatFirstMessage"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "顶栏没打开新旁聊的面板\n\(app.debugDescription)")
         field.tap()
@@ -13,6 +13,9 @@ final class ChatTelegramSideChatUITests: ChatTelegramUITestSupport {
         tap(app.buttons["sideChatStart"])
         XCTAssertTrue(app.buttons["barBack"].waitForExistence(timeout: 10), "发完第一句没进旁聊\n\(app.debugDescription)")
         XCTAssertTrue(text(startingWith: "Hello side").waitForExistence(timeout: 10), "第一句没发进旁聊")
+        // 盖层从右边推进来；元素先进树、盖住主对话要等滑动走完。返回键滑到该在的位置才算盖好。
+        let nav = app.buttons["barBack"]
+        XCTAssertTrue(wait(10) { nav.exists && nav.frame.minX <= 4 }, "旁聊没有滑进来")
         XCTAssertFalse(app.textViews["Message"].firstMatch.isHittable, "旁聊没盖住主对话")
         shot("side-chat-new")
     }

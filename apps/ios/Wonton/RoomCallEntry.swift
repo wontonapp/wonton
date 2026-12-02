@@ -41,11 +41,13 @@ struct RoomCallEntry: View {
             .background(Color(colors.success).opacity(0.14), in: Capsule())
             .frame(minHeight: WontonTheme.size.target)
             .contentShape(Rectangle())
+            .chatGlass(in: Capsule(), interactive: true)
         } else {
             entry.icon(filled: false).view()
                 .foregroundStyle(Color(colors.textPrimary))
                 .frame(width: WontonTheme.size.target, height: WontonTheme.size.target)
                 .contentShape(Rectangle())
+                .chatGlass(in: Capsule(), interactive: true)
         }
     }
 }
