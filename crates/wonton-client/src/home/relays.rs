@@ -12,7 +12,7 @@
 mod edit;
 mod link;
 #[cfg(test)]
-#[path = "relays_tests.rs"]
+#[path = "relays_tests/mod.rs"]
 mod relays_tests;
 mod request;
 mod text;
