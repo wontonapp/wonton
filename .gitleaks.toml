@@ -30,7 +30,7 @@ regexes = ['''\$\{WONTON_DEV_PUID:-1000\}:\$\{WONTON_DEV_PGID:-1000\}''']
 [[allowlists]]
 description = "WebSocket 握手用 RFC 6455 文中的示例 nonce（\"the sample nonce\" 的 base64），不是凭据（分享冒烟与网关能力测试）"
 condition = "AND"
-paths = ['''^crates/wonton-core/examples/fr_share_smoke/wire\.rs$''', '''^crates/wonton-core/src/gateway/capabilities_tests\.rs$''']
+paths = ['''^crates/wonton-core/examples/fr_share_smoke/wire\.rs$''', '''^crates/wonton-core/src/gateway/capabilities_tests/websocket\.rs$''']
 regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
 
 [[allowlists]]
