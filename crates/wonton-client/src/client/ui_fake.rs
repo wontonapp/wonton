@@ -18,7 +18,7 @@
 //!
 //! 本文件只留子模块声明和给 `client` 其他模块的再导出；夹具按职责分在 `ui_fake/` 下：网页标签与 widget
 //! （`tabs.rs`）、房间与聊天（`chat.rs`）、应用网格与分享（`plugins.rs`）、主面板（`pages.rs`）、首屏与配对码
-//! （`home.rs`）、引导（`onboarding.rs`）、启动（`entry.rs`）、操作分发（`dispatch.rs`）、测试（`tests.rs`）。
+//! （`home.rs`）、引导（`onboarding.rs`）、启动（`entry.rs`）、操作分发（`dispatch.rs`）、测试（`tests/`，按行为分文件）。
 
 mod chat;
 mod dispatch;
