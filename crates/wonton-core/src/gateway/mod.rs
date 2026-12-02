@@ -109,6 +109,7 @@ mod registry_mirror;
 mod request_guards;
 mod roles;
 mod room_rules;
+mod root;
 pub(crate) mod send_limits;
 pub mod sharing;
 mod web_storage;
@@ -116,6 +117,11 @@ mod web_storage;
 pub use entry::router as entry_router;
 pub use push::router as push_router;
 pub(crate) use request_guards::{same_origin_path, with_cookie};
+pub(crate) use root::addr::{client_addr, from_service};
+pub(crate) use root::dispatch::request_host;
+pub use root::dispatch::router;
+pub(crate) use root::matrix_id::matrix_user_id;
+pub(crate) use root::person::WEB_USER_HEADER;
 pub(crate) use send_limits::Identity;
 pub use send_limits::{SendLimiter, SendLimits};
 mod relays_api;
@@ -129,17 +135,14 @@ mod sso;
 mod store_api;
 mod tool_policy;
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use axum::Router;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::Request;
 use axum::response::Response;
 use hyper::StatusCode;
-use hyper::header::{HOST, SET_COOKIE};
+use hyper::header::SET_COOKIE;
 use iroh::EndpointId;
-use tower::ServiceExt;
 use wonton_protocol::Role;
 
 /// 家人的记录找不到了（比如刚被移除）：代登录和 OIDC 声明拿不到身份，如实报错。
@@ -147,7 +150,7 @@ use wonton_protocol::Role;
 #[error("家人 {0} 不在记录里（可能刚被移除）")]
 pub(crate) struct MissingMember(pub(crate) String);
 
-use crate::config::{HostKind, PublicUrls};
+use crate::config::PublicUrls;
 use crate::friends::Friends;
 use crate::http::HttpClient;
 use crate::l10n;
@@ -168,46 +171,12 @@ pub use session::{APP_COOKIE, CORE_COOKIE};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TunnelPeer(pub EndpointId);
 
-/// 网关转给插件网页时的“打开者”，值是 Matrix 用户 ID（ADR-0045 第 6 节）。插件网页拿它当说话人：
-/// 上游自己的会话认不出走进来的是谁。只由网关写，客户端带的一律剥掉；插件把端口曝到宿主上时
-/// 绕过网关的直连可以伪造。方向与 `X-Wonton-On-Behalf-Of` 相反（那个是插件发给核心）。
-pub(super) const WEB_USER_HEADER: &str = "X-Wonton-Web-User";
-
-/// 本地用户的 Matrix 用户 ID。配置里还没有 Matrix 时按公开域名拼：`public.base_domain` 和 Matrix 的
-/// `server_name` 同出一个配置项，拼出来的和 `Matrix::user_id` 同形。
-pub(super) fn matrix_user_id(gateway: &Gateway, username: &str) -> String {
-    match &gateway.matrix {
-        Some(matrix) => matrix.user_id(username),
-        None => format!("@{username}:{}", gateway.public.base_domain),
-    }
-}
-
 /// 网关认出的人（ADR-0045）：经隧道的已配对设备看设备记录里的人，局域网浏览器的核心会话是主人。
 /// 认人只看隧道身份对应的设备记录，不读请求里的任何字段。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Person {
     pub username: String,
     pub role: Role,
-}
-
-impl Person {
-    pub fn owner(username: &str) -> Self {
-        Self {
-            username: username.to_owned(),
-            role: Role::Owner,
-        }
-    }
-
-    pub fn member(username: &str) -> Self {
-        Self {
-            username: username.to_owned(),
-            role: Role::Member,
-        }
-    }
-
-    pub fn is_owner(&self) -> bool {
-        self.role == Role::Owner
-    }
 }
 
 pub struct Gateway {
@@ -278,82 +247,6 @@ pub struct Gateway {
     sessions: session::SessionStore,
     /// 调用链（ADR-0061 第 10 节）：账本、出箱和设置，见 [`agent_chains::AgentChains`]。
     pub(crate) agent_chains: Option<Arc<agent_chains::AgentChains>>,
-}
-
-/// 网关的完整路由。服务时需要 `into_make_service_with_connect_info::<SocketAddr>()`。
-pub fn router(gateway: Arc<Gateway>) -> Router {
-    let core = core_routes::routes(gateway.clone());
-    Router::new().fallback(move |req: Request| dispatch(gateway.clone(), core.clone(), req))
-}
-
-fn request_host(req: &Request) -> String {
-    req.headers()
-        .get(HOST)
-        .and_then(|h| h.to_str().ok())
-        .map(str::to_owned)
-        .or_else(|| req.uri().authority().map(|a| a.to_string()))
-        .unwrap_or_default()
-}
-
-async fn dispatch(gateway: Arc<Gateway>, core: Router, req: Request) -> Response {
-    if req.extensions().get::<sharing::SharePeer>().is_some() {
-        return sharing::dispatch(gateway, core, req).await;
-    }
-    let host = request_host(&req);
-    match gateway.public.classify(&host) {
-        HostKind::Core => match core.oneshot(req).await {
-            Ok(response) => response,
-            Err(never) => match never {},
-        },
-        HostKind::Auth => auth::request(&gateway, req).await,
-        HostKind::Matrix => matrix::client_request(gateway, req).await,
-        HostKind::PluginMatrix => matrix::bot_request(&gateway, req).await,
-        HostKind::PluginModels => models::request(&gateway, req).await,
-        HostKind::PluginCapability(capability) => {
-            capabilities::request(&gateway, &capability, req).await
-        }
-        HostKind::Push => push::gateway_request(&gateway, req).await,
-        HostKind::PluginMcp => mcp::request(&gateway, req).await,
-        HostKind::PluginHealth => health::request(&gateway, req).await,
-        HostKind::PluginNotify => notify::request(&gateway, req).await,
-        HostKind::FileHooks => files::hook_request(&gateway, req).await,
-        HostKind::Plugin(slug) => plugin_web::request(&gateway, &slug, req).await,
-        HostKind::Lan(ip) => lan::request(&gateway, ip, &req),
-        HostKind::Unknown => {
-            let langs = api::languages(req.headers());
-            pages::error(
-                StatusCode::NOT_FOUND,
-                "unknown_host",
-                &l10n::text(
-                    &langs,
-                    "gateway-unknown-host",
-                    &[("host", host.as_str().into())],
-                ),
-                &langs,
-                pages::Format::of(req.headers()),
-            )
-        }
-    }
-}
-
-fn client_addr(req: &Request) -> Option<SocketAddr> {
-    req.extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(addr)| *addr)
-}
-
-/// TCP 来源是不是这个内部服务：地址现查，容器重建后会变。服务没配置时谁都不是。
-async fn from_service(authority: Option<&str>, peer: Option<SocketAddr>, name: &str) -> bool {
-    let (Some(authority), Some(peer)) = (authority, peer) else {
-        return false;
-    };
-    match tokio::net::lookup_host(authority).await {
-        Ok(mut addrs) => addrs.any(|addr| addr.ip().to_canonical() == peer.ip().to_canonical()),
-        Err(e) => {
-            tracing::warn!(service = name, error = %e, "查不到内部服务的地址，拒绝它的请求");
-            false
-        }
-    }
 }
 
 #[cfg(test)]
